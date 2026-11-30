@@ -3,6 +3,7 @@ results. Adapter builds are recorded rather than run and adapter runs are replac
 that writes a prepared report, except in the tests that drive the real build step and the real
 runner."""
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -148,7 +149,13 @@ PAIRS = [("keripy", "2.2.0", "keripy-1.2.14", "1.2.14"),
 @pytest.mark.parametrize(("name", "version", "other", "other_version"), PAIRS)
 def test_refreshing_one_build_leaves_the_other_builds_results_alone(
         tmp_path, monkeypatch, name, version, other, other_version):
+    # A layered profile's report must carry a claim, which this stand-in report does not, so the
+    # refreshed build is run against its other profiles only.
+    layered = {path.stem for path in (ROOT / "profiles").glob("*.json")
+               if "prerequisites" in json.loads(path.read_text(encoding="utf-8"))}
     builds = {i.name: i for i in P.INSTANCES}
+    builds[name] = dataclasses.replace(
+        builds[name], profiles=tuple(p for p in builds[name].profiles if p not in layered))
     instance = builds[name]
     monkeypatch.setattr(P, "INSTANCES", (builds[name], builds[other]))
     root = tmp_path / "repo"
@@ -288,6 +295,94 @@ def test_refresh_refuses_an_unpublishable_report_and_writes_nothing(repo):
     with pytest.raises(RunnerError):
         refresh(repo, runs)
     assert not (repo / "results" / "keripy").exists()
+
+
+# --- the embargo gate (docs/sedi/sedi-test-plan.md, item 12) ---------------------------------
+
+@pytest.fixture(autouse=True)
+def no_embargo_list(monkeypatch):
+    """No test reads the maintainer's own list: no variable and no global or system git config."""
+    monkeypatch.delenv("KCS_EMBARGO_PATTERNS", raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def held_list(repo, text="# held\n\ncesr-0001\n"):
+    listed = repo / ".git" / "info" / "embargo-patterns.txt"
+    listed.parent.mkdir(exist_ok=True)
+    listed.write_text(text)
+    return listed
+
+
+def test_refresh_refuses_a_case_on_the_embargo_list_and_writes_nothing(repo):
+    held_list(repo)
+    with pytest.raises(RunnerError) as info:
+        refresh(repo)
+    assert info.value.code == "e.rule.embargo.f"
+    assert "The cases CESR-0001 are under embargo" in str(info.value)
+    assert not (repo / "results" / "keripy").exists()
+    assert (repo / ALPHA.readme).read_text() == TABLE
+
+
+def test_refresh_goes_ahead_when_nothing_it_ran_is_on_the_list(repo, capsys):
+    held_list(repo, "something else\n")
+    assert "wrote results/keripy/2.1.0.dev1/cesr-v1.0.json" in refresh(repo)
+    assert "patterns-missing" not in capsys.readouterr().err
+
+
+def test_without_any_list_the_refresh_goes_ahead_and_says_so(repo, capsys):
+    assert "wrote results/keripy/2.1.0.dev1/cesr-v1.0.json" in refresh(repo)
+    assert "w.rule.embargo.patterns-missing.f" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("where", ["environment", "relative", "absolute"])
+def test_the_list_is_found_as_the_push_guard_finds_it(repo, monkeypatch, where):
+    listed = repo / "held.txt"
+    listed.write_text("CESR-0001\n")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=T", "-c", "user.email=t@x", "commit", "-qm", "list")
+    if where == "environment":
+        monkeypatch.setenv("KCS_EMBARGO_PATTERNS", str(listed))
+    else:
+        git(repo, "config", "kcs.embargoPatterns",
+            "held.txt" if where == "relative" else str(listed))
+    with pytest.raises(RunnerError) as info:
+        refresh(repo)
+    assert info.value.code == "e.rule.embargo.f"
+
+
+@pytest.mark.parametrize("value", ["", "missing.txt", "bad-utf8"])
+def test_a_configured_list_that_cannot_be_read_refuses(repo, tmp_path, monkeypatch, value):
+    if value == "bad-utf8":
+        (tmp_path / "bad.txt").write_bytes(b"\xff\xfe")
+        value = str(tmp_path / "bad.txt")
+    elif value:
+        value = str(tmp_path / value)
+    monkeypatch.setenv("KCS_EMBARGO_PATTERNS", value)
+    with pytest.raises(RunnerError) as info:
+        refresh(repo)
+    assert info.value.code == "e.input.format.embargo-patterns.f"
+    assert not (repo / "results" / "keripy").exists()
+
+
+def test_a_dangling_default_list_refuses(repo, tmp_path):
+    listed = repo / ".git" / "info" / "embargo-patterns.txt"
+    listed.parent.mkdir(exist_ok=True)
+    listed.symlink_to(tmp_path / "gone.txt")
+    with pytest.raises(RunnerError) as info:
+        refresh(repo)
+    assert info.value.code == "e.input.format.embargo-patterns.f"
+
+
+def test_outside_a_checkout_there_is_no_default_list(tmp_path, monkeypatch):
+    monkeypatch.setattr(P.embargo_guard, "patterns_path", lambda repo, flag, environ: (None, False))
+    assert P.embargo_patterns(tmp_path, {}) is None
+
+
+def test_main_refresh_reports_an_embargoed_case_as_a_fault(repo, fake_runs, capsys):
+    held_list(repo)
+    assert main(repo, "refresh", "--maintainer", "M") == 4
+    assert "e.rule.embargo.f" in capsys.readouterr().err
 
 
 def test_every_selected_adapter_is_built_before_any_runs(repo, builds):

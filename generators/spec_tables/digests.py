@@ -8,7 +8,7 @@ the digest "with the digest algorithm specified by the CESR derivation code of t
 digest the generators make or check, whatever the serialization around it, goes through this one
 table, keyed by code:
 
-- ``E`` Blake3-256, with the suite's own BLAKE3 (``blake3.py``);
+- ``E`` Blake3-256, with the suite's own BLAKE3 (``keri_conformance/blake3.py``);
 - ``F`` Blake2b-256 and ``G`` Blake2s-256, the BLAKE2 parameter block with a 32-byte digest length
   (RFC 7693, section 2.5), which is not a truncated 512-bit digest; the CESR table names the
   algorithms without saying which, and this is the reading keripy also uses (~2ojl);
@@ -21,7 +21,9 @@ closed.
 
 import hashlib
 
-from . import blake3, encoding
+from keri_conformance import blake3
+
+from . import encoding
 from .errors import ScenarioError
 from .tables import Tables
 

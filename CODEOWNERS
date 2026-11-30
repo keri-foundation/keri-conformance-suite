@@ -1,0 +1,5 @@
+# A deployment profile's content changes only through a reviewed pull request, not by memory
+# (docs/sedi/sedi-test-plan.md, item 1).
+/scenarios/sedi/ @dhh1128
+/profiles/sedi-*.json @dhh1128
+/docs/sedi/ @dhh1128

@@ -278,7 +278,16 @@ def test_raw_values_are_shake256_of_the_label():
 
 @pytest.fixture
 def tree(tmp_path):
+    return _copy_tree(tmp_path)
+
+
+def _copy_tree(tmp_path):
+    """The generator's inputs: the scenarios, and the vocabulary and suite version the layered
+    profile is checked against."""
     shutil.copytree(ROOT / "scenarios", tmp_path / "scenarios")
+    (tmp_path / "profiles").mkdir()
+    shutil.copy(ROOT / "profiles" / "features.json", tmp_path / "profiles")
+    shutil.copy(ROOT / "pyproject.toml", tmp_path)
     return tmp_path
 
 
@@ -323,7 +332,7 @@ def test_generate_accepts_a_documented_gap(tree):
 @pytest.mark.parametrize("layer", ["cesr", "keri"])
 def test_generate_skips_the_clause_coverage_triage_sidecar(tmp_path, layer):
     """scenarios/<layer>/triage.json belongs to scripts/clause-coverage, not to the generator."""
-    shutil.copytree(ROOT / "scenarios", tmp_path / "scenarios")
+    _copy_tree(tmp_path)
     (tmp_path / "scenarios" / layer / "triage.json").write_text(
         json.dumps({"about": "Not a scenario.", "entries": {}}))
     assert regenerate.generate(tmp_path) == regenerate.generate(ROOT)
@@ -335,7 +344,7 @@ def test_generate_with_no_scenarios_produces_only_empty_profiles(tmp_path):
     files = regenerate.generate(tmp_path)
     assert sorted(files) == ["profiles/acdc-v1.0.json", "profiles/cesr-strict.json", "profiles/cesr-v1.0.json",
                              "profiles/keri-escrow.json", "profiles/keri-v1.0.1.json",
-                             "profiles/keripy-1x-interop.json"]
+                             "profiles/keripy-1x-interop.json", "profiles/sedi-1x-interop.json"]
 
 
 def test_differences_names_missing_extra_and_differing_files():
@@ -438,7 +447,7 @@ def test_only_inception_bodies_are_built():
 
 
 def test_named_messages_resolve_and_carry_a_verifiable_said():
-    from generators.spec_tables import blake3
+    from keri_conformance import blake3
 
     m = {"proto": "KERI", "version": [2, 0], "genus_version": [2, 0], "keys": ["a"],
          "kt": "1", "next": ["b"], "nt": "1"}

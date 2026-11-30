@@ -135,6 +135,30 @@ def test_an_acdc_case_may_name_the_schema_the_validator_expects():
     assert case_problem(case) is None
 
 
+def test_a_presentation_context_requires_the_feature_that_reads_it():
+    case = acdc_case("ACDC-0001", ALL_ACDC_CHECKS)
+    case["input"]["presentation"] = {"messages": [{"stream": GENUS + "7b7d", "source": "holder"}],
+                                     "verifier": "EVer"}
+    assert CASE_SCHEMA.is_valid(case)
+    assert "requires the feature acdc.presentation" in case_problem(case)
+    case["targets"]["features"].append("acdc.presentation")
+    assert case_problem(case) is None
+    case["input"]["presentation"]["messages"] = []
+    assert not CASE_SCHEMA.is_valid(case) and case_problem(case)
+
+
+def test_a_case_past_a_maximum_asks_only_that_it_is_not_valid():
+    case = acdc_case("ACDC-0001", [assertion("verdict", level="INTEROP", basis="b",
+                                             expected="not-valid")])
+    case["beyond_bound"] = "operator_list"
+    assert CASE_SCHEMA.is_valid(case) and case_problem(case) is None
+    case["assertions"][0]["expected"] = "invalid"
+    assert "every assertion is a verdict of not-valid" in case_problem(case)
+    other = exn_case("KERI-0101", [assertion("exn_verdict", message=0, expected="rejected")])
+    other["beyond_bound"] = "operator_list"
+    assert 'only an acdc.verify case carries "beyond_bound"' in case_problem(other)
+
+
 def test_an_acdc_case_needs_a_dag_and_an_evaluation_point():
     for field in ("dag", "as_of"):
         case = acdc_case("ACDC-0001", ALL_ACDC_CHECKS)
@@ -587,3 +611,23 @@ def test_kcs_run_grades_every_new_check_end_to_end(cases_dir, tmp_path, write_js
 def test_the_registry_state_definition_is_identical_in_both_schemas():
     case = json.loads((ROOT / "schema" / "case.schema.json").read_text(encoding="utf-8"))
     assert case["$defs"]["registry_state"] == PROTOCOL["$defs"]["registry_state"]
+
+
+@pytest.mark.parametrize(("expected", "verdict", "result"), [
+    ("invalid", "invalid", "pass"), ("invalid", "incomplete", "fail"), ("invalid", "valid", "fail"),
+    ("incomplete", "incomplete", "pass"), ("incomplete", "invalid", "fail"),
+])
+def test_an_exact_refinement_takes_only_itself(expected, verdict, result):
+    a = assertion("verdict", level="INTEROP", basis="b", expected=expected)
+    assert evaluate(a, {"verdict": verdict, "registry": None, "edges": []}).outcome == result
+
+
+@pytest.mark.parametrize("level", ["MUST", "SHOULD"])
+def test_only_an_interop_assertion_expects_a_refinement(level):
+    case = acdc_case("ACDC-0001", [assertion("verdict", level=level, expected="incomplete")])
+    problem = case_problem(case)
+    assert problem is not None and "only an INTEROP" in problem
+    assert not CASE_SCHEMA.is_valid(case)
+    interop = acdc_case("ACDC-0001", [assertion("verdict", level="INTEROP", basis="b",
+                                                expected="incomplete")])
+    assert case_problem(interop) is None and CASE_SCHEMA.is_valid(interop)

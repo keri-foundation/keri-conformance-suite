@@ -4,7 +4,7 @@
 
 An adapter is a program that connects one implementation to the runner. The runner starts it as a child process and talks to it over its standard input and output. This document is everything an adapter author needs.
 
-Two things check an adapter without running a single case: message schemas in `schema/adapter-protocol.schema.json`, which you can run in your own tests in any language, and `kcs check-adapter <command>`, which probes a running adapter. Both are described under "Checking an adapter" in [`design.md`](design.md). The schemas cover `acdc.verify` and `exn.verify`; `kcs check-adapter` has no probe specific to either yet.
+Two things check an adapter without running a single case: message schemas in `schema/adapter-protocol.schema.json`, which you can run in your own tests in any language, and `kcs check-adapter <command>`, which probes a running adapter. Both are described under "Checking an adapter" in [`design.md`](design.md). The schemas cover every operation below. `kcs check-adapter` has probes specific to `acdc.issue` and `acdc.present`, run when an adapter lists them, and none yet for `acdc.verify` or `exn.verify`.
 
 ## Transport
 
@@ -19,7 +19,7 @@ Two things check an adapter without running a single case: message schemas in `s
 
 ## Messages
 
-Every request has an `op` naming the operation and an `id` the response must echo. If a request cannot be read at all — it is not valid JSON, or has no usable `id` — the adapter answers with an error response whose `id` is `null`, and keeps running. Every response is either a result or an error:
+Every request has an `op` naming the operation and an `id` the response must echo. A request the runner sends for a case also carries `profile`, the name of the profile that case belongs to (its own, so a layered run of `sedi-1` sends its `acdc-v1.0` prerequisite cases with `"profile": "acdc-v1.0"`); `hello` and the probes of `kcs check-adapter` carry none. A profile may make a choice the specifications leave open, more strictly than the text, so an implementation may offer an option for it: an adapter may use `profile` to set such an option, and nothing else, and with no `profile`, or one it does not know, the implementation's default applies (this.i 9d1qrqge). An adapter never computes any part of a verdict from `profile`. If a request cannot be read at all — it is not valid JSON, or has no usable `id` — the adapter answers with an error response whose `id` is `null`, and keeps running. Every response is either a result or an error:
 
 ```json
 {"id": 7, "result": { ... }}
@@ -202,6 +202,8 @@ Every stream is hex-encoded, and the adapter hands each to its implementation un
 - `presented` is the ACDC to judge, in whatever variant the case uses, with the attachments that carry or point to its issuer's commitment.
 - An optional `expect_schema` names, by SAID, the schema the validator expects this kind of ACDC to have. Cases that test that expectation (ACDC specification line 250, a SHOULD) send it; the rest do not.
 
+- An optional `presentation` gives the context the ACDC was presented in: `messages`, the exchange messages that delivered it, each with its attachments and in order, ending with the message that carries or names the presented ACDC (an IPEX grant, for example), and `verifier`, the AID of the verifier it was presented to. The adapter delivers `messages` after `kels`, as `exn.verify` delivers its messages, and its implementation judges the ACDC as presented by the sender of the last message to that verifier. A case sends `presentation` only to an adapter that declares the feature `acdc.presentation`, because an adapter ignores a field it does not recognise, and an implementation that ignored the context would answer as if nobody in particular had presented the ACDC. Without `presentation`, `acdc.verify` behaves exactly as described here.
+
 The bundle is the whole world. An adapter must not fetch anything, follow a URL or an OOBI, or consult a clock: whatever the bundle lacks does not exist for this request, and a `dt` field or an expiry attribute is never compared with the current time. If an implementation reads the clock, the adapter must fix it.
 
 ```json
@@ -222,7 +224,7 @@ The bundle is the whole world. An adapter must not fetch anything, follow a URL 
 - `invalid`: something in the ACDC, or in something it depends on, failed to verify.
 - `incomplete`: something the ACDC needs is absent from the bundle.
 
-Cases grade valid against not valid. `invalid` and `incomplete` both count as not valid, and which of them an adapter reports is recorded but never decides an assertion. There is no `revoked` verdict: a revocation is reported in `registry`, and what it means for the verdict is outside the normative cases.
+Cases in the normative profiles grade valid against not valid. `invalid` and `incomplete` both count as not valid there, and which of them an adapter reports is recorded but never decides a normative assertion. A layered profile may grade the difference: `sedi-1` does, at INTEROP, because a relying party rejects an invalid ACDC and retries an incomplete one. There is no `revoked` verdict: a revocation is reported in `registry`, and what it means for the verdict is outside the normative cases.
 
 An input the implementation cannot parse or frame, whether the presented ACDC or anything else in the bundle, is a verdict, never an error: `invalid` if the presented ACDC itself cannot be parsed, and otherwise whatever the implementation concludes without the element it could not read. An implementation that cannot evaluate part of a bundle, such as a kind of registry, an edge operator or a kind of commitment, must answer `incomplete`, never `valid`. That is failing closed, and it is also what lets a case that checks a refusal run against every adapter: such a case requires no feature that an adapter can decline, as [`design.md`](design.md) explains under ACDC. An `unsupported` error is never the right answer to an `acdc.verify` case the runner sent, and it fails every assertion in the case, as any error does.
 
@@ -232,7 +234,87 @@ An input the implementation cannot parse or frame, whether the presented ACDC or
 
 `edges` lists every edge the implementation evaluated anywhere in the provenance DAG, each once. An edge is identified by `near`, the SAID of the ACDC it belongs to, and `path`, the chain of field labels from that ACDC's top-level `e` field joined by full stops. Each entry also carries `n`, the value of the edge's own `n` field (the far node SAID the near node claims, not one the implementation recomputed), and whether the edge is `valid`; `n` is informative and no assertion grades it. An adapter that did not reach the edges, because an earlier step failed, or that stopped at the first failing edge, reports only what it evaluated. An edge assertion applies only when the edge it names is reported, except that a `valid` verdict commits the adapter to a failing edge whose check is a MUST, and whether an edge is reported is graded separately at SHOULD, as [`design.md`](design.md) explains under Edges.
 
-The features these cases require are `acdc.version-2.x`, which every ACDC case requires together with the KERI base features, and the declinable features `acdc.edges` and `acdc.registry.bup`, which only liveness assertions and the assertions that an edge or a registry is reported require. `acdc.registry.upd` is added with the first cases that use non-blindable registry updates. The non-normative profile `acdc-keripy-1x-interop` adds `acdc.keripy-1x`, keripy 1.x's ACDC field set and SAID computation, and `acdc.ptel-1x`, keripy 1.x's issuance and revocation registry. These names are in the feature vocabulary, `profiles/features.json`.
+The features these cases require are `acdc.version-2.x`, which every ACDC case requires together with the KERI base features, and the declinable features `acdc.edges` and `acdc.registry.bup`, which only liveness assertions and the assertions that an edge or a registry is reported require. `acdc.registry.upd` is added with the first cases that use non-blindable registry updates. `acdc.presentation` marks an implementation that judges an ACDC in its presentation context; only cases that send `presentation` require it, and the `sedi-1` profile requires it of any adapter that claims the profile. The non-normative profile `acdc-keripy-1x-interop` adds `acdc.keripy-1x`, keripy 1.x's ACDC field set and SAID computation, and `acdc.ptel-1x`, keripy 1.x's issuance and revocation registry. These names are in the feature vocabulary, `profiles/features.json`.
+
+## `acdc.issue`
+
+Issue credentials, as an implementation issues them: with its own keys, salts, registry nonces and clock (this.i 2u2ps8mt). The request asks for an issuance, not for bytes, and the runner grades the result by verifying it. The message schemas and `kcs check-adapter` accept this operation and `acdc.present`; sedi-1's holder cases are the first `acdc.present` cases.
+
+```json
+{"id": 7, "op": "acdc.issue",
+ "roles": ["issuer", "holder"],
+ "schemas": ["7b2224696422..."],
+ "credentials": [
+   {"name": "core", "issuer": "issuer", "issuee": "holder", "schema": "EBdX...",
+    "attributes": {"givenName": "Guy"}, "registry": "bup"},
+   {"name": "guardian", "issuer": "holder", "schema": "EBdX...", "attributes": {"role": "parent"},
+    "registry": "bup", "edges": {"core": {"credential": "core", "o": "I2I"}}}
+ ]}
+```
+
+- `roles` names the identifiers the implementation creates for the request, each a new transferable identifier with no witnesses and no delegator. Nothing about them is given: the implementation makes its own keys.
+- `schemas` holds the JSON Schema documents the credentials name, each the hex encoding of a compact JSON document whose `$id` is its SAID, as in `acdc.verify`.
+- Each entry of `credentials` asks for one credential: its `name` in the request, the role that issues it, the role it is issued to (`issuee`, absent for an untargeted credential), its schema's SAID, its attribute values by label, and its registry kind: `bup`, a blindable registry of its own, or `none`, which asks for a direct issuance with no registry, the ACDC carrying no `rd` and committed by the digest seal `{d}` of its SAID in the issuer's KEL (ACDC line 1667; this.i 92zkyy59), or `ptel-1x`, a keripy 1.x registry of its own, described below. The implementation adds the attribute block's `d`, `u` and `i` as its rules say, and nothing else.
+- `edges`, when present, is the edge section asked for. Each label names another credential in the request by `name`, with the operators asked for in `o` (a string or a list), or is a group of such labels with its own `o` (`AND` or `OR`). A credential's edges name only credentials the request also issues, so the request is issued far nodes first.
+
+```json
+{"id": 7, "result": {
+  "kels": {"issuer": "2d5f414141434141...", "holder": "2d5f414141434141..."},
+  "credentials": {
+    "core": {"acdc": "2d5f4141414341417b2276223a2241434443...",
+             "registry": "2d5f4141414341417b2276223a2241434443...",
+             "disclosure": "EG61F_et0sn-CbHLZrbm..."},
+    "guardian": {"acdc": "...", "registry": "...", "disclosure": "..."}}}}
+{"id": 7, "result": {"refused": {"reason": "an attribute the schema forbids"}}}
+```
+
+`kels` holds each role's KEL as a hex stream, every event with its attachments. Each entry of `credentials` holds the ACDC, fully expanded, as a genus-pinned hex stream with no attachments; the credential's registry as one genus/version code followed by its events' bodies, in order; and the head update's blinded state block as qb64 text, with or without its group code, when the registry is blindable. A credential asked for with registry kind `none` has neither a registry nor a disclosure. The result has one KEL per role and one entry per credential, and nothing else.
+
+The runner grades the result by verifying it, and never by comparing its bytes with a case's:
+
+- every KEL event's SAID, sequence number and prior, an inception's self-addressing prefix and its commitment to next keys (each role must be transferable), and every event's Ed25519 indexed controller signatures against the key state it is signed under, to its threshold, with a rotation's new keys against the prior next-key digests. A witnessed or delegated KEL, a weighted threshold or a signature code other than `A` or `B` is beyond what the runner verifies, and a result that uses one fails the check rather than passing unverified;
+- every registry event's SAID, sequence number and prior, each anchored on the issuer's verified KEL by a seal the case's profile accepts, and the head's disclosure, which must hash to the head update's BLID and record the credential as issued; for a credential asked for with no registry, that none was returned, that the ACDC names none, and that the digest seal `{d}` of its SAID is on the issuer's verified KEL;
+- each ACDC's genus/version code, type (`acm`), version string, field order (ACDC line 32), most compact SAID and every nested SAIDed block's own SAID, issuer, schema (one the request carries, whose SAID verifies) and registry, its attribute block (exactly the attributes asked for, with their values, the issuee asked for, and a 128-bit salt where it has one), and each edge asked for: its own SAID in `d`, the far credential's SAID, the operators asked for (or, where none were, absent or the default), and whether they hold between the two credentials as issued.
+
+What legitimately varies (SAIDs, salts, nonces, stamps, keys and prefixes) is checked for what it must be, never for what it is. The runner checks every count and size before it hashes or verifies anything, so its work is bounded by its own limits, not by what the adapter returned.
+
+An implementation that refuses an issuance, because an attribute breaks its schema or an edge asks for something its rules forbid, answers `refused` with an informative `reason`. A refusal is a result, not an error, so a case can require one: a case that must be refused fails when the adapter issues anything, and a case that must be issued fails when the adapter refuses.
+
+### A keripy 1.x issuance
+
+Registry kind `ptel-1x` asks for an issuance in keripy 1.x's forms, for the non-normative `sedi-1x-interop` companion (this.i `s6amsapq`). No specification defines them, so they are keripy 1.2.14's. A request that asks for it asks for it for every credential, since one issuance cannot hold both KERI versions' KELs, and asks for no edge section. An attribute is never labelled `d`, `u` or `i`, which the issuer adds, and an attribute value is issued as asked, a nested block included with its own `d` and salt, since no 1.x issuer makes nested blocks. A 1.x issuer adds `a.dt` to every credential whether or not it was asked for (incompatibility 8 in [the SEDI profile](sedi/sedi.md#the-1x-companion)), so `a.dt` that was not asked for is an attribute not asked for, and fails the check below.
+
+The result has the same shape with no genus/version code anywhere, since keripy 1.x cannot read one. `kels` holds each role's KEL as 1.x events (`KERI10JSON`), each followed by its controller signatures in a 1.00 `-A` group, optionally with first-seen replay couples (`-E`) and optionally inside one `-V` attachments group, as keripy clones a KEL. Each credential's `acdc` is its 1.x body (`ACDC10JSON`, fields `v, d, u, i, ri, s, a, e, r` in that order as present) with no attachments, and its `registry` is the bodies of its `vcp` and then its `iss`. A 1.x registry has no blinded state, so there is no `disclosure`.
+
+The runner grades it as it grades any issuance, by verifying it, in those forms (`src/keri_conformance/issued1x.py`): each KEL as above; the `vcp` self-addressing, the issuer's, at sequence number 0, with no backers (`bt` 0, no `b`, and the `NB` trait in `c`) and a nonce that is a 128-bit salt or a 256-bit seed; the `iss` the credential's, at sequence number 0 of that registry, with a stamp; each anchored on the issuer's verified KEL by keripy's event seal `{i, s, d}`, whose `i` is the registry's SAID for the `vcp` and the credential's for the `iss`; and the ACDC's version string, fields, attribute section SAID, 1.x SAID over its expanded form, issuer, schema, `ri`, attributes and issuee, as for any credential, with no edge or rules section, since a 1.x request asks for neither. A first-seen replay couple in a KEL must be a `0A` sequence number and a `1AAG` datetime. `kcs check-adapter` probes an adapter that declares `acdc.ptel-1x` and not `acdc.registry.bup` with a 1.x issuance that asks for `a.dt`, which every 1.x issuer can make.
+
+## `acdc.present`
+
+Present one held ACDC in a chosen disclosure form. The runner grades the presentation itself, never by asking the same adapter to verify it (this.i 37ehqmh4). The body is fixed by the held ACDC and the disclosure in every form below, so a case's `presented` check compares it byte for byte, which also checks that it carries the held ACDC's top-level SAID and the SAIDs of its disclosed blocks. The attachments after the body are not fixed, since a holder may or may not point to its issuer's commitment, so they need only be nothing or one attachments group holding one group of seal source couples at `-S`, each a sequence number and a digest; a presentation carries no other group. The stream is at most 1 MiB. A `secrets_absent` check lists every string of the held ACDC that the disclosure hides and fails if any appears in the response raw, as hex in either case, Base64, Base64url, JSON-escaped or as `\uXXXX` escapes; a `present_refused` check passes on a refusal.
+
+```json
+{"id": 8, "op": "acdc.present", "perspective": {"role": "holder"},
+ "kels": [{"stream": "2d5f414141434141...", "source": "issuer"}],
+ "registry": [{"stream": "..."}], "schemas": ["7b2224696422..."], "acdcs": [],
+ "held": {"stream": "2d5f4141414341417b2276223a2241434443..."},
+ "disclosure": {"form": "partial", "expand": ["a", "e.le"]}}
+```
+
+The bundle is `acdc.verify`'s, with `held`, the ACDC fully expanded as its holder holds it, in place of `presented`, and with the same rule that nothing outside it exists. `disclosure` says what to present:
+
+- `{"form": "compact"}`: every block compacted to its SAID.
+- `{"form": "expanded"}`: every block expanded.
+- `{"form": "partial", "expand": [...]}`: blocks compacted except those named, each by its label path from the top level (`a`, `e`, `e.le`, `r`). A path that names no block of the held ACDC is refused.
+- `{"form": "selective", "disclose": [...]}`: the selectively disclosable attribute aggregate `A` with only the named attribute blocks disclosed, each by the label of its attribute, and every other block left as its blinded SAID. A label that names no block, a label named twice, or an empty list is refused, and so is a selective form of an ACDC with no aggregate.
+
+```json
+{"id": 8, "result": {"presented": {"stream": "2d5f4141414341417b2276223a2241434443..."}}}
+{"id": 8, "result": {"refused": {"reason": "e.le names no block"}}}
+```
+
+`presented` is the presentation as `acdc.verify` takes its `presented`: the ACDC in the chosen form with the attachments that carry or point to its issuer's commitment, beginning with the genus/version code. It must contain nothing the form hides: no hidden attribute value, no salt of a hidden block, no undisclosed blinded state and no hidden issuee block, in any encoding. A holder refuses to present an ACDC that a verifier would refuse, with `refused`, and refuses a disclosure that the ACDC or its schema cannot satisfy. It never answers with a presentation other than the one asked for.
+
+A refusal judges the inputs, so it is only for a request the adapter could read. An `acdc.issue` request without its templates, or an `acdc.present` request whose `form` this protocol does not define, cannot be read, and gets an error response, never `refused`. So does an `acdc.verify` request whose `presentation` names no message or no verifier. `kcs check-adapter` probes all three.
 
 ## `exn.verify`
 
@@ -279,6 +361,7 @@ The adapters in this repository are working examples, each a small program in it
 - [`adapters/devrandom`](../adapters/devrandom), in Rust, for devrandom-labs/cesr, a sans-IO library of verdict functions; its `keri.process` composes the routing, escrow, delegation-evidence lookup and superseding rewind the library leaves to its caller.
 - [`adapters/keri-go`](../adapters/keri-go), in Go, for grapeid/keri-go, composing `keri.routing` over its whole-log validator.
 - [`adapters/signify-ts`](../adapters/signify-ts), in TypeScript, for signify-ts.
+- [`adapters/signify-keria`](../adapters/signify-keria), in TypeScript, for released signify-ts and the KERIA agent it drives, which the adapter starts in Docker.
 - [`adapters/cesrixir`](../adapters/cesrixir), in Elixir, for vLEIDA's cesrixir. It runs in a Docker container pinned by digest, behind a launcher script that the runner starts like any other adapter.
 
 Report what the implementation did, not what the case expects. An adapter must never read a case's expected value; the runner never sends it one.

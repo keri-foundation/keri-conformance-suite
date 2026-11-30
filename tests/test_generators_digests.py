@@ -15,8 +15,9 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from generators.spec_tables import blake3, digests, encoding, spec_source, tables
+from generators.spec_tables import digests, encoding, spec_source, tables
 from generators.spec_tables.errors import ScenarioError
+from keri_conformance import blake3
 
 try:
     CESR_TEXT = spec_source.load_spec()

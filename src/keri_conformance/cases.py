@@ -28,9 +28,9 @@ from keri_conformance.errors import (
     RunnerError,
 )
 from keri_conformance.jsonfile import TRANSIENT_ERRNOS, JsonFileError, read_json
-from keri_conformance.session import OPERATIONS
 from keri_conformance.shapes import (
     Check,
+    all_of,
     anything_object,
     array,
     enum,
@@ -38,6 +38,7 @@ from keri_conformance.shapes import (
     mapping,
     nullable,
     obj,
+    predicate,
     string,
     tagged,
     text_or,
@@ -56,7 +57,11 @@ NORMATIVE = ("MUST", "SHOULD", "MAY")
 LEVELS = (*NORMATIVE, "INTEROP")
 EXPECTED_READINGS = ("seen", "not-seen", "pending", "rejected", "duplicitous")
 # Cases grade an ACDC as valid or not valid; invalid and incomplete are both not valid.
-EXPECTED_VERDICTS = ("valid", "not-valid")
+EXPECTED_VERDICTS = ("valid", "not-valid", "invalid", "incomplete")
+# The refinements of not valid, which only an INTEROP assertion may expect exactly: the
+# normative profiles leave them informative (docs/design.md, ACDC, Verdicts), and a layered
+# profile such as sedi-1 grades them (this.i 8fh68wt6).
+REFINED_VERDICTS = ("invalid", "incomplete")
 
 CLAUSE = obj({"spec": enum("cesr", "keri", "acdc", "ipex"), "section": string(min_length=1),
               "url": string("^https://"), "commit": string(COMMIT)},
@@ -68,6 +73,11 @@ BASIS = text_or(obj({"text": string(min_length=1), "spec": enum("cesr", "keri", 
                      "section": string(min_length=1), "url": string("^https://"),
                      "commit": string(COMMIT), "quote": string(min_length=1)}))
 
+# The profile choices an INTEROP assertion in a layered profile rests on (docs/design.md, Targets
+# and profiles); the profile's generator checks each names a choice the profile makes.
+CHOICES = all_of(array(string("^[a-z0-9][a-z0-9-]{0,63}$"), min_items=1),
+                 predicate(lambda ids: len(set(ids)) == len(ids), "a list of distinct choice ids"))
+
 SPEC_CONFLICT = obj({"quote": string(min_length=1), "section": string(min_length=1),
                      "line": integer(minimum=1), "why": string(min_length=1)})
 INFERENCE = obj({"quote": string(min_length=1), "section": string(min_length=1),
@@ -77,7 +87,7 @@ INFERENCE = obj({"quote": string(min_length=1), "section": string(min_length=1),
 def _assertion(check: str, **fields) -> Check:
     return obj({"id": string("^a[0-9]+$"), "check": enum(check), "level": enum(*LEVELS),
                 **fields},
-               {"clause": CLAUSE, "basis": BASIS, "note": string(),
+               {"clause": CLAUSE, "basis": BASIS, "choices": CHOICES, "note": string(),
                 "spec_conflicts": array(SPEC_CONFLICT, min_items=1),
                 "inferred_from": INFERENCE})
 
@@ -104,6 +114,17 @@ CHECK_FORMS = {
                              expected=enum(True, False)),
     "exn_verdict": _assertion("exn_verdict", message=integer(minimum=0),
                               expected=enum(*EXN_READINGS)),
+    # An issuer's answer (docs/adapter-protocol.md, acdc.issue): what it issued verifies and is
+    # what the case asked for (this.i 2u2ps8mt), or it refused.
+    "issued": _assertion("issued"),
+    "issue_refused": _assertion("issue_refused"),
+    # A holder's answer (docs/adapter-protocol.md, acdc.present): the presentation's body is the
+    # one the disclosure asks for and its attachments are well formed (this.i 37ehqmh4), it
+    # carries none of the secrets the disclosure hides, or the holder refused.
+    "presented": _assertion("presented", expected=obj({"body": HEX_STRING})),
+    "secrets_absent": _assertion("secrets_absent",
+                                 expected=array(string(min_length=8), min_items=1)),
+    "present_refused": _assertion("present_refused"),
 }
 
 # The checks that can apply to each operation's result.
@@ -115,9 +136,21 @@ OPERATION_CHECKS = {
     "acdc.verify": ("verdict", "registry_reported", "registry_state", "edge_reported",
                     "edge_valid"),
     "exn.verify": ("exn_verdict",),
+    "acdc.issue": ("issued", "issue_refused"),
+    "acdc.present": ("presented", "secrets_absent", "present_refused"),
 }
 
 PERSPECTIVE = obj({"role": enum("validator")})
+HOLDER = obj({"role": enum("holder")})
+LABELS = array(string(min_length=1))
+DISCLOSURE = tagged("form", {"compact": obj({"form": enum("compact")}),
+                             "expanded": obj({"form": enum("expanded")}),
+                             "partial": obj({"form": enum("partial"), "expand": LABELS}),
+                             "selective": obj({"form": enum("selective"), "disclose": LABELS})})
+ISSUE_CREDENTIAL = obj({"name": string(min_length=1), "issuer": string(min_length=1),
+                        "schema": string(min_length=1), "attributes": anything_object,
+                        "registry": enum("bup", "none", "ptel-1x")},
+                       {"issuee": string(min_length=1), "edges": anything_object})
 SOURCED = obj({"stream": HEX_STRING, "source": string()})
 STREAM = obj({"stream": HEX_STRING})
 
@@ -134,9 +167,22 @@ INPUTS = {
                         "registry": array(STREAM), "schemas": array(HEX_STRING),
                         "acdcs": array(STREAM, max_items=MAX_DAG_ACDCS - 1),
                         "presented": STREAM},
-                       {"expect_schema": SAID}),
+                       {"expect_schema": SAID,
+                        "presentation": obj({"messages": array(SOURCED, min_items=1),
+                                             "verifier": string(min_length=1)})}),
+    # acdc.verify's bundle with the held ACDC, fully expanded, in place of the presented one,
+    # and what to disclose of it.
+    "acdc.present": obj({"perspective": HOLDER, "kels": array(SOURCED),
+                         "registry": array(STREAM), "schemas": array(HEX_STRING),
+                         "acdcs": array(STREAM, max_items=MAX_DAG_ACDCS - 1),
+                         "held": STREAM, "disclosure": DISCLOSURE}),
     "exn.verify": obj({"perspective": PERSPECTIVE, "kels": array(SOURCED),
                        "messages": array(SOURCED, min_items=1)}),
+    # An issuance asked for, not bytes: the identifiers to create by role and the credentials to
+    # issue among them (this.i 2u2ps8mt).
+    "acdc.issue": obj({"roles": array(string(min_length=1), min_items=1),
+                       "schemas": array(HEX_STRING),
+                       "credentials": array(ISSUE_CREDENTIAL, min_items=1)}),
 }
 
 # The shape of an ACDC case's provenance DAG, which the runner bounds (_dag_problem) but never
@@ -147,7 +193,8 @@ DAG = obj({"root": SAID, "edges": array(obj({"near": SAID, "path": string(EDGE_P
 AS_OF = mapping(integer(minimum=0))
 ACDC_ONLY = ("dag", "as_of")
 # The layer whose ids the new operations' cases take (docs/design.md, ACDC; exchange messages).
-LAYER_PREFIX = {"acdc.verify": "ACDC-", "exn.verify": "KERI-"}
+LAYER_PREFIX = {"acdc.verify": "ACDC-", "exn.verify": "KERI-", "acdc.issue": "ACDC-",
+                "acdc.present": "ACDC-"}
 
 CASE = obj(
     {
@@ -159,7 +206,7 @@ CASE = obj(
         "profile": string("^[a-z0-9][a-z0-9.-]*$"),
         "targets": obj({"wire": array(string(), min_items=1),
                         "features": array(string(FEATURE))}),
-        "operation": enum(*OPERATIONS),
+        "operation": enum(*INPUTS),
         "input": anything_object,
         "assertions": array(tagged("check", CHECK_FORMS), min_items=1),
         "provenance": obj({
@@ -175,6 +222,9 @@ CASE = obj(
         "superseded_by": string(CASE_ID),
         "dag": DAG,
         "as_of": AS_OF,
+        # A layered profile's case past one of its maxima (this.i 7qx6tl5p): its verdicts ask
+        # only that it is not valid.
+        "beyond_bound": string("^[a-z][a-z0-9_]*$"),
     },
 )
 
@@ -197,6 +247,18 @@ def _cross_field_problem(case: dict) -> str | None:
             return f'an acdc.verify case needs "{field}"'
         if not acdc and field in case:
             return f'only an acdc.verify case carries "{field}"'
+    if (acdc and "presentation" in case["input"]
+            and "acdc.presentation" not in case["targets"]["features"]):
+        # An adapter ignores a field it does not know, so only one declaring the feature may be
+        # sent a presentation context (docs/adapter-protocol.md, acdc.verify).
+        return 'an acdc.verify case with a "presentation" requires the feature acdc.presentation'
+    if "beyond_bound" in case:
+        if not acdc:
+            return 'only an acdc.verify case carries "beyond_bound"'
+        if any(a["check"] != "verdict" or a["expected"] != "not-valid"
+               for a in case["assertions"]):
+            return ('a case past a maximum ("beyond_bound") asks only that it is not valid: '
+                    'every assertion is a verdict of not-valid')
     checks = OPERATION_CHECKS[case["operation"]]
     for n, assertion in enumerate(case["assertions"]):
         if assertion["check"] not in checks:
@@ -208,6 +270,13 @@ def _cross_field_problem(case: dict) -> str | None:
         if needs not in assertion or forbids in assertion:
             return (f'assertions[{n}] at level {assertion["level"]} needs "{needs}" and must '
                     f'not carry "{forbids}"')
+        if (assertion["check"] == "verdict" and assertion["expected"] in REFINED_VERDICTS
+                and assertion["level"] != "INTEROP"):
+            return (f'assertions[{n}] expects the verdict {assertion["expected"]} exactly, which '
+                    'only an INTEROP assertion may; a normative one expects "not-valid"')
+        if "choices" in assertion and assertion["level"] in NORMATIVE:
+            return (f'assertions[{n}] at level {assertion["level"]} rests on a clause, so it '
+                    'must not carry "choices", which only an INTEROP assertion rests on')
         if "inferred_from" in assertion and assertion["level"] != "SHOULD":
             return (f'assertions[{n}] carries "inferred_from", so its level must be SHOULD, '
                     f'not {assertion["level"]}')
@@ -262,6 +331,50 @@ def _dag_problem(dag: dict) -> str | None:
     return None
 
 
+def _issue_problem(case: dict) -> str | None:
+    """What an issuance case's input must agree with itself in, beyond the schema: each credential
+    is named once, names roles the case creates, and has edges only to other credentials it
+    names, with no credential reaching itself."""
+    request = case["input"]
+    roles = request["roles"]
+    if len(set(roles)) != len(roles):
+        return "Its input names a role twice."
+    names = [c["name"] for c in request["credentials"]]
+    if len(set(names)) != len(names):
+        return "Its input names a credential twice."
+    for credential in request["credentials"]:
+        name = credential["name"]
+        unknown = [r for r in (credential["issuer"], credential.get("issuee", roles[0]))
+                   if r not in roles]
+        if unknown:
+            return f"Its credential {name} names a role its input does not create: {unknown[0]}."
+        far = _edge_targets(credential.get("edges", {}))
+        if far is None or any(n not in names or n == name for n in far):
+            return (f"Its credential {name}'s edges must each name another credential its "
+                    "input issues.")
+    return None
+
+
+def _edge_targets(edges) -> list[str] | None:
+    """The credentials an edge section asked for names, or None if it is not one."""
+    out = []
+    for label, value in edges.items():
+        if label == "o":
+            continue
+        if not isinstance(value, dict):
+            return None
+        if "credential" in value:
+            if not isinstance(value["credential"], str):
+                return None
+            out.append(value["credential"])
+        else:
+            inner = _edge_targets(value)
+            if inner is None:
+                return None
+            out += inner
+    return out
+
+
 def case_problem(case) -> str | None:
     """None if the case satisfies the case schema (and the runner's own rule that assertion ids
     are unique), else a sentence saying what is wrong."""
@@ -272,6 +385,10 @@ def case_problem(case) -> str | None:
         return f"It does not satisfy the case schema: {problem}."
     if "dag" in case:
         problem = _dag_problem(case["dag"])
+        if problem:
+            return problem
+    if case["operation"] == "acdc.issue":
+        problem = _issue_problem(case)
         if problem:
             return problem
     seen = set()

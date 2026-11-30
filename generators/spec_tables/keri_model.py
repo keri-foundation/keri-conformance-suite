@@ -40,7 +40,9 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cache
 
-from . import b64, digests, ed25519, encoding
+from keri_conformance import ed25519
+
+from . import b64, digests, encoding
 from .decoding import Parser, Rejected
 from .errors import ScenarioError
 from .keri_events import DUMMY, ESTABLISHMENT, INCEPTIONS, ROTATIONS, V2, Wire, sized, wire_of
