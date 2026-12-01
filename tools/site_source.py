@@ -327,6 +327,9 @@ def load_profiles(repo) -> tuple[dict, dict]:
     files, not results, so they are trusted; a profile name must still be a plain slug, because it
     becomes a path."""
     repo, profiles, cases = Path(repo), {}, {}
+    # A case usually sits in the directory its id's prefix names, but not always: the SEDI
+    # profiles' cases are in the ACDC id sequence and live in cases/sedi and cases/sedi1x.
+    found = {path.stem: path for path in sorted((repo / "cases").rglob("*.json"))}
     for path in sorted((repo / "profiles").glob("*.json")):
         profile = read_json(path, MAX_RESULT_BYTES)
         if "cases" not in profile:
@@ -337,8 +340,8 @@ def load_profiles(repo) -> tuple[dict, dict]:
                                               "a plain slug, so it cannot name a page. Rename it.")
         profiles[profile["name"]] = profile
         for cid in profile["cases"]:
-            cases[cid] = read_json(repo / "cases" / cid.split("-")[0].lower() / f"{cid}.json",
-                                   MAX_RESULT_BYTES)
+            where = found.get(cid, repo / "cases" / cid.split("-")[0].lower() / f"{cid}.json")
+            cases[cid] = read_json(where, MAX_RESULT_BYTES)
     return profiles, cases
 
 

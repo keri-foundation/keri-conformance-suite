@@ -327,3 +327,53 @@ jobs:
         run: adapters/cesrixir/bin/build --progress plain
       - name: Probe the adapter
         run: uv run kcs check-adapter "$PWD/adapters/cesrixir/bin/kcs-adapter-cesrixir"
+
+  # The signify-ts and KERIA adapter (adapters/signify-keria/README.md). The adapter starts the
+  # pinned KERIA image itself, so hello can name the KERIA it runs; a service container would be a
+  # second KERIA nothing identifies. The job pulls that image first, so the pull is not counted
+  # against hello's timeout, installs signify-ts from the 0.4.1 tag package-lock.json pins,
+  # typechecks and runs the tests with the 100% branch gate and the live Docker test, and probes the
+  # adapter. Like every adapter job it runs no profile: the adapter's outcomes are its committed
+  # maintainer-run results.
+  signify-keria-adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: adapters/signify-keria/.node-version
+      - name: Sync the runner
+        run: uv sync --locked
+      - name: Pull the pinned KERIA image
+        run: docker pull "$(sed -n "s/^export const KERIA_IMAGE = '\(.*\)';$/\1/p" adapters/signify-keria/src/keria.ts)"
+      - name: Install the signify-keria adapter at its pin
+        working-directory: adapters/signify-keria
+        run: npm ci --no-audit --no-fund
+      - name: Adapter typecheck and tests (100% branch gate, and the live KERIA test)
+        working-directory: adapters/signify-keria
+        env:
+          KCS_KERIA_LIVE: "1"
+        run: |
+          npm run typecheck
+          npm run coverage
+      - name: Probe the adapter
+        run: uv run kcs check-adapter "$PWD/adapters/signify-keria/bin/kcs-adapter-signify-keria"
+      - name: Show any KERIA container, if anything failed
+        if: failure()
+        run: |
+          for c in $(docker ps -aq --filter label=kcs.adapter=signify-keria); do docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$c"; docker logs --tail 60 "$c" 2>&1; done
+      - name: No KERIA container is left behind
+        if: always()
+        run: |
+          left=$(docker ps -aq --filter label=kcs.adapter=signify-keria)
+          [ -z "$left" ] && exit 0
+          docker rm -f $left
+          exit 1

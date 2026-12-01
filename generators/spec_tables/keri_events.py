@@ -47,7 +47,9 @@ import re
 from dataclasses import dataclass, field
 from functools import cache
 
-from . import b64, digests, ed25519, encoding
+from keri_conformance import ed25519
+
+from . import b64, digests, encoding
 from .errors import ScenarioError
 from .keripy1x import TABLE as TABLE_1X
 from .tables import Tables
