@@ -16,6 +16,9 @@ OPERATIONS = ["cesr.parse", "cesr.encode"]
 # keri.process is declared only where keripy validates the KERI bodies the cases carry (2.XX):
 # keripy main. keripy 1.2.14 reads only 1.XX bodies.
 KEL_GENERATIONS = ("main",)
+# What keripy 1.x's acdc.verify (acdc1x.py) promises: the 1.x ACDC field set and SAID, the
+# vcp/iss/rev registry, and the basic Ed25519 KELs their anchors sit in.
+ONEX_ACDC_FEATURES = ("acdc.keripy-1x", "acdc.ptel-1x", "crypto.ed25519", "kel.basic")
 HEX = re.compile(r"(?:[0-9a-f]{2})*")
 
 # The longest request line the adapter reads, in bytes, not counting its newline. A longer line
@@ -60,6 +63,12 @@ def hello(request):
         # it answers every bundle fail-closed and declares no acdc.* feature (README.md).
         operations += ["keri.process", "acdc.verify", "exn.verify"]
         features += [f for f in kel.FEATURES if f not in features]
+    else:
+        # keripy 1.x judges a 1.x ACDC with its own Verifier (acdc1x.py) and issues one with its
+        # own issuer functions (issue1x.py), so it declares the 1.x ACDC and registry features,
+        # and the KEL features both rely on.
+        operations += ["acdc.verify", "acdc.issue"]
+        features += [f for f in ONEX_ACDC_FEATURES if f not in features]
     return {"protocol": PROTOCOL, "adapter": dict(ADAPTER),
             "implementation": keripy_api.implementation(), "operations": operations,
             "features": features, "composes": []}
@@ -90,9 +99,18 @@ def _process(request):
 
 
 def _acdc_verify(request):
-    _main_only(request)
+    if cesr.api().generation not in KEL_GENERATIONS:
+        from kcs_adapter_keripy import acdc1x  # keripy 1.x only: keri.vdr is its registry
+        return acdc1x.verify(request)
     from kcs_adapter_keripy import acdc  # keripy main only: keri.acdc is not in keripy 1.x
     return acdc.verify(request)
+
+
+def _acdc_issue(request):
+    if cesr.api().generation in KEL_GENERATIONS:
+        raise Undeclared(request.get("op"))
+    from kcs_adapter_keripy import issue1x  # keripy 1.x only: keri.vdr and keri.vc.proving
+    return issue1x.issue(request)
 
 
 def _exn_verify(request):
@@ -106,7 +124,7 @@ class Undeclared(Exception):
 
 
 OPS = {"hello": hello, "cesr.parse": _parse, "cesr.encode": _encode, "keri.process": _process,
-       "acdc.verify": _acdc_verify, "exn.verify": _exn_verify}
+       "acdc.verify": _acdc_verify, "acdc.issue": _acdc_issue, "exn.verify": _exn_verify}
 
 
 def handle(request):

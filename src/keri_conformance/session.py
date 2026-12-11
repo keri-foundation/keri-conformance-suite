@@ -48,7 +48,7 @@ from keri_conformance.jsonfile import TRANSIENT_ERRNOS, JsonFileError, loads, re
 from keri_conformance.protocol import PROTOCOL_VERSION, SUPPORTED_PROTOCOLS
 
 OPERATIONS = ("cesr.parse", "cesr.encode", "keri.process", "keri.emit", "acdc.verify",
-              "exn.verify")
+              "exn.verify", "acdc.issue", "acdc.present")
 ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT")
 HELLO_FIELDS = ("protocol", "adapter", "implementation", "operations", "features", "composes")
 CHUNK = 65536
@@ -249,6 +249,21 @@ def _per_message(fields, result, key, noun, op) -> str | None:
             f"a {op} result has one per message.")
 
 
+def _issued_problem(fields: dict, result: dict) -> str | None:
+    """An issue result answers exactly what its request asked for (docs/adapter-protocol.md,
+    acdc.issue): a KEL for each role and an entry for each credential, and nothing else."""
+    roles, kels = set(fields["roles"]), set(result["kels"])
+    if roles != kels:
+        return (f"The adapter returned KELs for {sorted(kels)} where the request created "
+                f"{sorted(roles)}; an acdc.issue result has one KEL per role.")
+    names = {c["name"] for c in fields["credentials"]}
+    issued = set(result["credentials"])
+    if names != issued:
+        return (f"The adapter returned the credentials {sorted(issued)} where the request asked "
+                f"for {sorted(names)}; an acdc.issue result has one entry per credential.")
+    return None
+
+
 def beyond_schema(op: str, fields: dict, result: dict) -> str | None:
     """The rules a well-shaped result must also satisfy that relate it to its request, or each of
     its entries to the others, which the protocol schema cannot express."""
@@ -261,6 +276,8 @@ def beyond_schema(op: str, fields: dict, result: dict) -> str | None:
         if consumed > length:
             return (f"The adapter's summary says the implementation consumed {consumed} bytes "
                     f"of a {length}-byte stream.")
+    if op == "acdc.issue" and "refused" not in result:
+        return _issued_problem(fields, result)
     if op == "acdc.verify":
         # Each edge is reported once (docs/adapter-protocol.md, acdc.verify), so an edge
         # assertion never has two answers to choose between.
@@ -304,6 +321,13 @@ def parse_response(line: bytes, request_id: int, op: str) -> Reply | Failure:
                              f"{error['message']}"))
     return Failure("malformed", 'The adapter\'s response must have "id" and exactly one of '
                                 '"result" or "error", and nothing else.')
+
+
+def for_case(case: dict, fields: dict | None = None) -> dict:
+    """The fields of a request made for ``case``: its input, or ``fields`` when the request
+    carries something else (kcs agree's bundles), and the profile the case belongs to, which an
+    adapter may use to set its implementation's option for that profile (this.i 9d1qrqge)."""
+    return {**(case["input"] if fields is None else fields), "profile": case["profile"]}
 
 
 class AdapterSession:

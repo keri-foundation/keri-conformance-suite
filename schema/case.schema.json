@@ -77,7 +77,9 @@
         "keri.process",
         "keri.emit",
         "acdc.verify",
-        "exn.verify"
+        "exn.verify",
+        "acdc.issue",
+        "acdc.present"
       ]
     },
     "input": {
@@ -117,6 +119,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -171,6 +176,9 @@
                   "basis": {
                     "$ref": "#/$defs/basis"
                   },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
                   "note": {
                     "type": "string"
                   },
@@ -218,6 +226,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -272,6 +283,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -342,6 +356,9 @@
                   "basis": {
                     "$ref": "#/$defs/basis"
                   },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
                   "note": {
                     "type": "string"
                   },
@@ -399,6 +416,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -459,6 +479,9 @@
                   "basis": {
                     "$ref": "#/$defs/basis"
                   },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
                   "note": {
                     "type": "string"
                   },
@@ -510,6 +533,9 @@
                   "basis": {
                     "$ref": "#/$defs/basis"
                   },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
                   "note": {
                     "type": "string"
                   },
@@ -557,6 +583,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -612,6 +641,9 @@
                   "basis": {
                     "$ref": "#/$defs/basis"
                   },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
                   "note": {
                     "type": "string"
                   },
@@ -621,7 +653,9 @@
                   "expected": {
                     "enum": [
                       "valid",
-                      "not-valid"
+                      "not-valid",
+                      "invalid",
+                      "incomplete"
                     ],
                     "description": "Cases grade valid against not valid; an invalid or incomplete verdict is not valid."
                   },
@@ -666,6 +700,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -717,6 +754,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -770,6 +810,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -829,6 +872,9 @@
                   },
                   "basis": {
                     "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
                   },
                   "note": {
                     "type": "string"
@@ -892,6 +938,9 @@
                   "basis": {
                     "$ref": "#/$defs/basis"
                   },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
                   "note": {
                     "type": "string"
                   },
@@ -908,6 +957,281 @@
                       "rejected"
                     ],
                     "description": "rejected holds only if the message was rejected both on delivery and at the end; accepted is read at the end."
+                  },
+                  "spec_conflicts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/spec_conflict"
+                    },
+                    "description": "Other text in the specification that states a different rule from the cited clause. Informative: the assertion keeps its clause's level."
+                  },
+                  "inferred_from": {
+                    "$ref": "#/$defs/inference",
+                    "description": "For an assertion graded SHOULD because the consumer obligation it tests is inferred from a producer-side clause, the clause and the inference."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "check",
+                  "level"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^a[0-9]+$"
+                  },
+                  "level": {
+                    "enum": [
+                      "MUST",
+                      "SHOULD",
+                      "MAY",
+                      "INTEROP"
+                    ]
+                  },
+                  "clause": {
+                    "$ref": "#/$defs/clause"
+                  },
+                  "basis": {
+                    "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "check": {
+                    "const": "issued"
+                  },
+                  "spec_conflicts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/spec_conflict"
+                    },
+                    "description": "Other text in the specification that states a different rule from the cited clause. Informative: the assertion keeps its clause's level."
+                  },
+                  "inferred_from": {
+                    "$ref": "#/$defs/inference",
+                    "description": "For an assertion graded SHOULD because the consumer obligation it tests is inferred from a producer-side clause, the clause and the inference."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "check",
+                  "level"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^a[0-9]+$"
+                  },
+                  "level": {
+                    "enum": [
+                      "MUST",
+                      "SHOULD",
+                      "MAY",
+                      "INTEROP"
+                    ]
+                  },
+                  "clause": {
+                    "$ref": "#/$defs/clause"
+                  },
+                  "basis": {
+                    "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "check": {
+                    "const": "issue_refused"
+                  },
+                  "spec_conflicts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/spec_conflict"
+                    },
+                    "description": "Other text in the specification that states a different rule from the cited clause. Informative: the assertion keeps its clause's level."
+                  },
+                  "inferred_from": {
+                    "$ref": "#/$defs/inference",
+                    "description": "For an assertion graded SHOULD because the consumer obligation it tests is inferred from a producer-side clause, the clause and the inference."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "check",
+                  "level",
+                  "expected"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^a[0-9]+$"
+                  },
+                  "level": {
+                    "enum": [
+                      "MUST",
+                      "SHOULD",
+                      "MAY",
+                      "INTEROP"
+                    ]
+                  },
+                  "clause": {
+                    "$ref": "#/$defs/clause"
+                  },
+                  "basis": {
+                    "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "check": {
+                    "const": "presented"
+                  },
+                  "spec_conflicts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/spec_conflict"
+                    },
+                    "description": "Other text in the specification that states a different rule from the cited clause. Informative: the assertion keeps its clause's level."
+                  },
+                  "inferred_from": {
+                    "$ref": "#/$defs/inference",
+                    "description": "For an assertion graded SHOULD because the consumer obligation it tests is inferred from a producer-side clause, the clause and the inference."
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "body"
+                    ],
+                    "properties": {
+                      "body": {
+                        "type": "string",
+                        "pattern": "^([0-9a-f]{2})*$",
+                        "description": "The presentation's body, the framed ACDC without its attachments, as hex (this.i 37ehqmh4)."
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "check",
+                  "level",
+                  "expected"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^a[0-9]+$"
+                  },
+                  "level": {
+                    "enum": [
+                      "MUST",
+                      "SHOULD",
+                      "MAY",
+                      "INTEROP"
+                    ]
+                  },
+                  "clause": {
+                    "$ref": "#/$defs/clause"
+                  },
+                  "basis": {
+                    "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "check": {
+                    "const": "secrets_absent"
+                  },
+                  "spec_conflicts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/spec_conflict"
+                    },
+                    "description": "Other text in the specification that states a different rule from the cited clause. Informative: the assertion keeps its clause's level."
+                  },
+                  "inferred_from": {
+                    "$ref": "#/$defs/inference",
+                    "description": "For an assertion graded SHOULD because the consumer obligation it tests is inferred from a producer-side clause, the clause and the inference."
+                  },
+                  "expected": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 8
+                    },
+                    "description": "Every secret the disclosure hides; none may appear in the response raw, as hex, Base64, Base64url or JSON-escaped."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "check",
+                  "level"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^a[0-9]+$"
+                  },
+                  "level": {
+                    "enum": [
+                      "MUST",
+                      "SHOULD",
+                      "MAY",
+                      "INTEROP"
+                    ]
+                  },
+                  "clause": {
+                    "$ref": "#/$defs/clause"
+                  },
+                  "basis": {
+                    "$ref": "#/$defs/basis"
+                  },
+                  "choices": {
+                    "$ref": "#/$defs/choices"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "check": {
+                    "const": "present_refused"
                   },
                   "spec_conflicts": {
                     "type": "array",
@@ -944,8 +1268,17 @@
                     "clause"
                   ],
                   "not": {
-                    "required": [
-                      "basis"
+                    "anyOf": [
+                      {
+                        "required": [
+                          "basis"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "choices"
+                        ]
+                      }
                     ]
                   }
                 }
@@ -981,6 +1314,33 @@
               "properties": {
                 "level": {
                   "const": "SHOULD"
+                }
+              }
+            }
+          },
+          {
+            "description": "An exact refinement of not valid is graded only at INTEROP (docs/design.md, Targets and profiles).",
+            "if": {
+              "properties": {
+                "check": {
+                  "const": "verdict"
+                },
+                "expected": {
+                  "enum": [
+                    "invalid",
+                    "incomplete"
+                  ]
+                }
+              },
+              "required": [
+                "check",
+                "expected"
+              ]
+            },
+            "then": {
+              "properties": {
+                "level": {
+                  "const": "INTEROP"
                 }
               }
             }
@@ -1070,6 +1430,11 @@
     "superseded_by": {
       "type": "string",
       "pattern": "^(CESR|KERI|ACDC|IPEX)-[0-9]{4}$"
+    },
+    "beyond_bound": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "The layered profile maximum this case is past (this.i 7qx6tl5p). Only an acdc.verify case carries it, and its every assertion is a verdict of not-valid: past a maximum, refusing and declining to evaluate both conform."
     },
     "dag": {
       "type": "object",
@@ -1387,6 +1752,214 @@
               "expect_schema": {
                 "type": "string",
                 "minLength": 1
+              },
+              "presentation": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "messages",
+                  "verifier"
+                ],
+                "description": "The context the ACDC was presented in (docs/adapter-protocol.md, acdc.verify). A case carrying it requires the feature acdc.presentation.",
+                "properties": {
+                  "messages": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "stream",
+                        "source"
+                      ],
+                      "properties": {
+                        "stream": {
+                          "type": "string",
+                          "pattern": "^([0-9a-f]{2})*$"
+                        },
+                        "source": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "verifier": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "acdc.present"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "perspective",
+              "kels",
+              "registry",
+              "schemas",
+              "acdcs",
+              "held",
+              "disclosure"
+            ],
+            "properties": {
+              "perspective": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "role": {
+                    "const": "holder"
+                  }
+                }
+              },
+              "kels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "stream",
+                    "source"
+                  ],
+                  "properties": {
+                    "stream": {
+                      "type": "string",
+                      "pattern": "^([0-9a-f]{2})*$"
+                    },
+                    "source": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "registry": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "stream"
+                  ],
+                  "properties": {
+                    "stream": {
+                      "type": "string",
+                      "pattern": "^([0-9a-f]{2})*$"
+                    }
+                  }
+                }
+              },
+              "schemas": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{2})*$"
+                }
+              },
+              "acdcs": {
+                "type": "array",
+                "maxItems": 15,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "stream"
+                  ],
+                  "properties": {
+                    "stream": {
+                      "type": "string",
+                      "pattern": "^([0-9a-f]{2})*$"
+                    }
+                  }
+                },
+                "description": "The far nodes of the presented ACDC's provenance DAG. The DAG holds at most 16 ACDCs, the presented one included."
+              },
+              "held": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "stream"
+                ],
+                "properties": {
+                  "stream": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$"
+                  }
+                }
+              },
+              "disclosure": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "form"
+                    ],
+                    "properties": {
+                      "form": {
+                        "enum": [
+                          "compact",
+                          "expanded"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "form",
+                      "expand"
+                    ],
+                    "properties": {
+                      "form": {
+                        "const": "partial"
+                      },
+                      "expand": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "Label paths from the top level of the blocks to expand, such as a or e.le."
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "form",
+                      "disclose"
+                    ],
+                    "properties": {
+                      "form": {
+                        "const": "selective"
+                      },
+                      "disclose": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "The labels of the aggregate's attribute blocks to disclose."
+                      }
+                    }
+                  }
+                ]
               }
             }
           }
@@ -1463,6 +2036,91 @@
                       "type": "string"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "acdc.issue"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "roles",
+              "schemas",
+              "credentials"
+            ],
+            "properties": {
+              "roles": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "schemas": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{2})*$"
+                }
+              },
+              "credentials": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "issuer",
+                    "schema",
+                    "attributes",
+                    "registry"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "issuer": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "issuee": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "schema": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "attributes": {
+                      "type": "object"
+                    },
+                    "edges": {
+                      "type": "object"
+                    },
+                    "registry": {
+                      "enum": [
+                        "bup",
+                        "none",
+                        "ptel-1x"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -1656,6 +2314,57 @@
       "if": {
         "properties": {
           "operation": {
+            "const": "acdc.issue"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assertions": {
+            "items": {
+              "properties": {
+                "check": {
+                  "enum": [
+                    "issued",
+                    "issue_refused"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "acdc.present"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assertions": {
+            "items": {
+              "properties": {
+                "check": {
+                  "enum": [
+                    "presented",
+                    "secrets_absent",
+                    "present_refused"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
             "const": "acdc.verify"
           }
         }
@@ -1701,6 +2410,38 @@
         "properties": {
           "id": {
             "pattern": "^KERI-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "acdc.issue"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^ACDC-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "acdc.present"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^ACDC-"
           }
         }
       }
@@ -2201,6 +2942,16 @@
           }
         }
       ]
+    },
+    "choices": {
+      "description": "For INTEROP assertions in a layered profile such as sedi-1: the ids of the profile choices the assertion rests on, where the specification is silent (docs/design.md, Targets and profiles). The profile's generator checks that each names a choice the profile makes.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+      }
     }
   }
 }

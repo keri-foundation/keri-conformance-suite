@@ -210,7 +210,8 @@ def disagreements(documents, ours, schema_validator):
 
 STATE = {"sn": 0, "said": "EAbc", "keys": ["DAbc"], "kt": "1", "ndigs": ["EGhi"],
          "nt": ["1/2", "1/2"], "wits": [], "bt": "0", "delegator": None}
-INTEROP = {"id": "a9", "check": "rejected", "level": "INTEROP", "basis": "keripy 1.x"}
+INTEROP = {"id": "a9", "check": "rejected", "level": "INTEROP", "basis": "keripy 1.x",
+           "choices": ["tel-sequence", "registry-head"]}
 # A basis that quotes the sentence it rests on, as a practice case's does.
 QUOTED = {"id": "a10", "check": "rejected", "level": "INTEROP", "basis": {
     "text": "The IPEX section states it.", "spec": "acdc", "section": "IPEX",
@@ -266,6 +267,16 @@ BASE_CASES += [
                assertion("exn_verdict", name="a2", level="SHOULD", message=1,
                          expected="accepted")]),
 ]
+BASE_CASES += [
+    make_case("ACDC-0002", "acdc.issue",
+              {"roles": ["issuer", "holder"], "schemas": ["7b7d"],
+               "credentials": [{"name": "c", "issuer": "issuer", "issuee": "holder",
+                                "schema": "EBdX", "attributes": {"name": "Zoe"},
+                                "registry": "bup"}]},
+              [assertion("issued"),
+               assertion("issue_refused", name="a2", level="SHOULD")],
+              profile="sedi-1"),
+]
 BASE_CASES[5]["dag"] = {"root": "EAcd", "edges": [
     {"near": "EAcd", "path": "e.le", "n": "EFar"},
     {"near": "EFar", "path": "e.qvi", "n": "EQvi"}]}
@@ -293,14 +304,18 @@ def test_case_checks_agree_with_the_case_schema(base):
     found = disagreements(mutations(base), case_problem, CASE_VALIDATOR)
     # Reachability from the presented ACDC is a runtime rule the schema cannot state; renaming an
     # edge's near node strands it (see the test below).
-    found = [f for f in found if "cannot reach" not in (case_problem(f[2]) or "")]
+    # So is an issuance case's agreement with itself (tests/test_issuance.py): distinct roles and
+    # credential names, roles it creates, and edges to other credentials it issues.
+    runtime = ("cannot reach", "role twice", "credential twice", "does not create",
+               "another credential")
+    found = [f for f in found if not any(r in (case_problem(f[2]) or "") for r in runtime)]
     assert found == [], found[:3]
 
 
 SEMANTIC = [
     ("status", "disputed"), ("status", "deprecated"), ("operation", "cesr.encode"),
     ("operation", "keri.process"), ("operation", "keri.emit"), ("operation", "cesr.parse"),
-    ("operation", "acdc.verify"), ("operation", "exn.verify"),
+    ("operation", "acdc.verify"), ("operation", "exn.verify"), ("operation", "acdc.issue"),
 ]
 
 
@@ -311,10 +326,20 @@ def test_cross_field_rules_agree_with_the_case_schema(base):
         for level in ("MUST", "INTEROP"):
             documents.append(_replace(base, ("assertions", a, "level"), level))
         documents.append(_replace(base, ("assertions", a, "basis"), "b"))
+        documents.append(_replace(base, ("assertions", a, "choices"), ["registry-head"]))
+        documents.append(_replace(base, ("assertions", a, "choices"), ["x", "x"]))
         if assertion_["check"] == "disposition":
             documents.append(_replace(base, ("assertions", a, "phase"), "initial"))
             for retired in ("accepted", "not-accepted", "superseded"):
                 documents.append(_replace(base, ("assertions", a, "expected"), retired))
+        if assertion_["check"] == "verdict":
+            for refined in ("invalid", "incomplete"):
+                documents.append(_replace(base, ("assertions", a, "expected"), refined))
+                interop = _replace(base, ("assertions", a, "expected"), refined)
+                interop["assertions"][a]["level"] = "INTEROP"
+                interop["assertions"][a]["basis"] = "b"
+                del interop["assertions"][a]["clause"]
+                documents.append(interop)
         if assertion_["check"] == "trunk":
             documents.append(_replace(base, ("assertions", a, "expected"), True))
             documents.append(_replace(base, ("assertions", a, "phase"), "final"))
@@ -388,6 +413,10 @@ RESULT_DEFS = {
     "keri.emit": {"$ref": "#/$defs/result_emitted"},
     "acdc.verify": {"$ref": "#/$defs/result_verified"},
     "exn.verify": {"$ref": "#/$defs/result_exchanged"},
+    "acdc.issue": {"oneOf": [{"$ref": "#/$defs/result_issued"},
+                             {"$ref": "#/$defs/result_refused"}]},
+    "acdc.present": {"oneOf": [{"$ref": "#/$defs/result_presented"},
+                               {"$ref": "#/$defs/result_refused"}]},
 }
 
 BASE_RESULTS = [
@@ -420,6 +449,12 @@ BASE_RESULTS = [
     ("exn.verify", {"verdicts": [{"on_delivery": "accepted", "verdict": "rejected",
                                   "reason": "prior"},
                                  {"on_delivery": "rejected", "verdict": "rejected"}]}),
+    ("acdc.issue", {"kels": {"issuer": "2d5f"},
+                    "credentials": {"c": {"acdc": "7b7d", "registry": "2d5f",
+                                          "disclosure": "EBlid"}}}),
+    ("acdc.issue", {"refused": {"reason": "salt too short"}}),
+    ("acdc.present", {"presented": {"stream": "2d5f"}}),
+    ("acdc.present", {"refused": {}}),
 ]
 
 
@@ -481,6 +516,7 @@ OPERATION_CHECKS = {
     "acdc.verify": {"verdict", "registry_reported", "registry_state", "edge_reported",
                     "edge_valid"},
     "exn.verify": {"exn_verdict"},
+    "acdc.issue": {"issued", "issue_refused"},
 }
 
 
