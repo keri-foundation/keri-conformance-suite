@@ -4360,14 +4360,14 @@
    "id": "ACDC-0103",
    "key": "SV-03",
    "title": "Update anchored by a bare digest",
-   "description": "As SV-01, but the registry update that issues the credential is anchored only by a bare digest {d}, which sedi-1 does not accept as a seal. A sedi-1 verifier should find it invalid.",
+   "description": "As SV-01, but the registry update that issues the credential is anchored only by a bare digest {d}, which sedi-1 does not accept as a seal. A sedi-1 verifier should find it incomplete: a seal of a shape sedi-1 refuses is no anchor, and a later KEL event could still anchor it correctly, so this is a retry, never an accept.",
    "base": "SV-03",
    "choices": [
     "seal-shape"
    ],
-   "triage": "Accepting it accepts a registry event whose anchor the profile refuses.",
+   "triage": "Accepting it accepts a registry event no accepted seal anchors.",
    "expect": [
-    "A invalid/bup-anchor"
+    "A incomplete/bup-anchor"
    ],
    "pair": "SV-01"
   },
@@ -4375,14 +4375,14 @@
    "id": "ACDC-0104",
    "key": "SV-04",
    "title": "Event seal naming the issuer, not the registry",
-   "description": "As SV-01, but the update's event seal names the issuer's prefix in i rather than the registry's SAID. A sedi-1 verifier should find it invalid.",
+   "description": "As SV-01, but the update's event seal names the issuer's prefix in i rather than the registry's SAID. A sedi-1 verifier should find it incomplete: a seal of a shape sedi-1 refuses is no anchor, and a later KEL event could still anchor it correctly, so this is a retry, never an accept.",
    "base": "SV-04",
    "choices": [
     "seal-shape"
    ],
-   "triage": "Accepting it accepts a seal that names the wrong log.",
+   "triage": "Accepting it accepts a registry event no accepted seal anchors.",
    "expect": [
-    "A invalid/bup-anchor"
+    "A incomplete/bup-anchor"
    ],
    "pair": "SV-01"
   },
@@ -4390,14 +4390,14 @@
    "id": "ACDC-0105",
    "key": "SV-05",
    "title": "Seal couple with an extra field",
-   "description": "As SV-02, but the update's seal carries a field beyond s and d. A sedi-1 verifier should find it invalid.",
+   "description": "As SV-02, but the update's seal carries a field beyond s and d. A sedi-1 verifier should find it incomplete: a seal of a shape sedi-1 refuses is no anchor, and a later KEL event could still anchor it correctly, so this is a retry, never an accept.",
    "base": "SV-05",
    "choices": [
     "seal-shape"
    ],
-   "triage": "Accepting it accepts a seal of a shape the profile refuses.",
+   "triage": "Accepting it accepts a registry event no accepted seal anchors.",
    "expect": [
-    "A invalid/bup-anchor"
+    "A incomplete/bup-anchor"
    ],
    "pair": "SV-02"
   },
@@ -4507,14 +4507,14 @@
    "id": "ACDC-0113",
    "key": "SV-13",
    "title": "Unknown operator",
-   "description": "As SV-10, but the edge's operator is XYZ, which sedi-1 does not know. A sedi-1 verifier should find it incomplete.",
+   "description": "As SV-10, but the edge's operator is XYZ, which sedi-1 does not evaluate. A sedi-1 verifier should find it invalid: no evidence could make it evaluable, so it is a refusal, not a retry.",
    "base": "SV-13",
    "choices": [
     "unknown-operator"
    ],
-   "triage": "Accepting it applies a weaker rule than the issuer wrote.",
+   "triage": "Answering incomplete tells the relying party to retry what no evidence can resolve; accepting it applies a weaker rule than the issuer wrote.",
    "expect": [
-    "N:e.le incomplete/operator-unknown"
+    "N:e.le invalid/operator-unknown"
    ],
    "pair": "SV-10"
   },
@@ -4561,16 +4561,12 @@
    "id": "ACDC-0117",
    "key": "SV-17",
    "title": "Edge without its own SAID",
-   "description": "As SV-10, but the edge block carries no d. sedi-1 requires every edge to carry its own SAID. A sedi-1 verifier should find it invalid.",
+   "description": "As SV-10, but the edge block carries no d, which ACDC line 1154 makes optional and sedi-1 no longer requires. A sedi-1 verifier should find it valid.",
    "base": "SV-17",
    "choices": [
     "edge-said"
    ],
-   "triage": "Accepting it accepts an edge that commits to nothing.",
-   "expect": [
-    "N:e.le invalid/edge-said"
-   ],
-   "pair": "SV-10"
+   "triage": "None: an acceptance."
   }
  ]
 }
