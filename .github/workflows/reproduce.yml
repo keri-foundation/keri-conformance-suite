@@ -69,6 +69,11 @@ jobs:
       - name: Install the signify-ts adapter at its pin
         working-directory: adapters/signify-ts
         run: npm ci --no-audit --no-fund
+      - name: Install the signify-keria adapter at its pin, and pull its KERIA image
+        working-directory: adapters/signify-keria
+        run: |
+          npm ci --no-audit --no-fund
+          docker pull "$(sed -n "s/^export const KERIA_IMAGE = '\(.*\)';$/\1/p" src/keria.ts)"
       - name: Build the cesrixir adapter image at its pins
         run: adapters/cesrixir/bin/build --progress plain
       # One run of every adapter: the tool rebuilds each from its lockfile (a no-op after the

@@ -3,6 +3,7 @@ traceback, so a check that meets one says what was wrong with which file."""
 
 import copy
 import json
+from pathlib import Path
 
 import pytest
 from test_outcomes import base_report, case, report
@@ -153,3 +154,25 @@ def test_every_known_value_is_accepted():
                  + [("pass", None, a) for a in sorted(outcomes.ASSERTION_OUTCOMES)])]
     for verdict in sorted(outcomes.VERDICTS):
         assert outcomes.report_problem(report(*cases, verdict=verdict)) is None
+
+
+def test_the_outcomes_read_are_those_the_result_schema_allows():
+    """The runner records an assertion that does not apply to an adapter's answer as
+    not-applicable, so an outcome the result schema allows and this module rejected would refuse a
+    real report as malformed."""
+    schema = json.loads((Path(__file__).resolve().parents[1] / "schema" / "result.schema.json")
+                        .read_text(encoding="utf-8"))
+    enums = [node["enum"] for node in _walk(schema)
+             if "enum" in node and all(isinstance(v, str) for v in node["enum"])]
+    assert sorted(outcomes.ASSERTION_OUTCOMES) in [sorted(e) for e in enums]
+    assert sorted(outcomes.CASE_OUTCOMES) in [sorted(e) for e in enums]
+
+
+def _walk(node):
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _walk(value)

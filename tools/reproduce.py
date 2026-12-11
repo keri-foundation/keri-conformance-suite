@@ -13,12 +13,16 @@ maintainer-run. This module is the one tool that writes and checks them:
 Every command that runs adapters first builds each selected one from its lockfile, with the
 command its README and CI use, so a run never uses a build left over from other code. The
 toolchains (uv with Python 3.14 and 3.12, the Rust toolchains rust-toolchain.toml names, Node,
-libsodium) must already be installed.
+libsodium, and Docker for cesrixir and the KERIA that signify-keria starts) must already be
+installed.
 
 refresh builds and runs the selected adapters (all by default) and replaces their committed
 results, then rewrites the generated results table in each adapter's README. It refuses a working
 tree with changes outside results/ and the adapter READMEs, before the runs and again after them,
-so the suite commit a result names is the code that produced it. check builds and reruns them
+so the suite commit a result names is the code that produced it. It also refuses to write
+anything while a run holds a case on the maintainers' private embargo list
+(docs/sedi/sedi-test-plan.md, item 12), found as tools/embargo_guard.py finds it; a
+contributor who holds no list is told so and the refresh goes ahead. check builds and reruns them
 and compares each run, outcome by outcome, with the committed maintainer-run result
 (tools/outcomes.py); any difference fails, an improvement included, until a refresh records it.
 readmes renders the README tables from the committed results without running anything; with
@@ -46,7 +50,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from keri_conformance.errors import E_USAGE_INVALID, EXIT_FAULT, EXIT_USAGE, RunnerError
-from tools import outcomes
+from tools import embargo_guard, outcomes
 from tools.results import (
     COMMITTED_KINDS,
     E_RESULT_WRITE,
@@ -106,12 +110,13 @@ INSTANCES = (
     Instance("keripy", (_step("adapters/keripy", "uv", "sync", "--locked"),),
              "adapters/keripy/.venv/bin/kcs-adapter-keripy",
              ("cesr-v1.0", "cesr-strict", "keri-v1.0.1", "keri-escrow", "acdc-v1.0",
-              "keripy-1x-interop"),
+              "keripy-1x-interop", "sedi-1", "sedi-1x-interop"),
              "kcs-adapter-keripy", "adapters/keripy/README.md"),
     Instance("keripy-1.2.14",
              (_step("adapters/keripy/keripy-1.2.14", "uv", "sync", "--locked", UV_PYTHON="3.12"),),
              "adapters/keripy/keripy-1.2.14/.venv/bin/kcs-adapter-keripy",
-             ("cesr-v1.0", "cesr-strict", "keripy-1x-interop"), "kcs-adapter-keripy",
+             ("cesr-v1.0", "cesr-strict", "keripy-1x-interop", "acdc-v1.0", "sedi-1",
+              "sedi-1x-interop"), "kcs-adapter-keripy",
              "adapters/keripy/README.md", line="1.2."),
     Instance("keriox", (_step("adapters/keriox", "cargo", "build", "--locked"),),
              "adapters/keriox/target/debug/kcs-adapter-keriox",
@@ -146,6 +151,13 @@ INSTANCES = (
              "adapters/signify-ts/bin/kcs-adapter-signify-ts",
              ("cesr-v1.0", "cesr-strict", "keripy-1x-interop"), "kcs-adapter-signify-ts",
              "adapters/signify-ts/README.md"),
+    # Released signify-ts driving a KERIA agent, which the adapter starts in Docker from the image
+    # src/keria.ts pins; it offers only acdc.verify and acdc.issue.
+    Instance("signify-keria",
+             (_step("adapters/signify-keria", "npm", "ci", "--no-audit", "--no-fund"),),
+             "adapters/signify-keria/bin/kcs-adapter-signify-keria",
+             ("acdc-v1.0", "sedi-1", "sedi-1x-interop"), "kcs-adapter-signify-keria",
+             "adapters/signify-keria/README.md"),
     # The cesrixir adapter runs in a Docker image; bin/build builds and tests it, and the
     # launcher refuses to start until the image for the current sources exists.
     Instance("cesrixir", (_step("adapters/cesrixir", "bin/build"),),
@@ -280,6 +292,7 @@ def refresh(repo, names=(), *, maintainer: str, day: str, run=kcs_run,
                 raise RunnerError(E_ABORTED, f"The {profile} run of {instance.name} was aborted, "
                                              "and an aborted run is never committed; rerun it to "
                                              "completion. Nothing was written.")
+        _embargo_gate(repo, runs, os.environ)
         staged = []
         for n, (_, _, report) in enumerate(runs):
             source = work / f"{n}.report.json"
@@ -293,6 +306,48 @@ def refresh(repo, names=(), *, maintainer: str, day: str, run=kcs_run,
             written.append(f"wrote results/{relative.as_posix()}")
     removed = _remove_superseded(results, runs, {s.as_posix() for s in staged})
     return written + removed + update_readmes(repo)
+
+
+def embargo_patterns(repo: Path, environ) -> list | None:
+    """The embargo list's entries, found as tools/embargo_guard.py finds them, or None when none is
+    configured and none is at the default. A configured list that cannot be located or read, and
+    anything present at the default that cannot be read, refuses, as the push guard refuses it."""
+    try:
+        path, configured = embargo_guard.patterns_path(repo, None, environ)
+    except embargo_guard.ConfigUnreadable as exc:
+        raise RunnerError(embargo_guard.E_PATTERNS, f"The configured embargo list could not be "
+                                                    f"located ({exc}), so nothing was written.") \
+            from exc
+    if not configured and (path is None or not os.path.lexists(path)):
+        return None
+    try:
+        return embargo_guard.load_patterns(path)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RunnerError(embargo_guard.E_PATTERNS, f"The embargo list at {path} could not be "
+                                                    f"read as UTF-8 text ({type(exc).__name__}), "
+                                                    "so nothing was written.") from exc
+
+
+def embargoed(report: dict, patterns) -> list[str]:
+    """The cases of a report whose id or summarized entry mentions anything on the list."""
+    return [cid for cid, entry in outcomes.summarize(report)["cases"].items()
+            if any(p.search(json.dumps({cid: entry})) for p in patterns)]
+
+
+def _embargo_gate(repo: Path, runs, environ) -> None:
+    """Refuse the refresh, before anything is written, when a run holds an embargoed case: no
+    result line is committed until the embargo gate has cleared its case. Matches are named by
+    case id, never by what on the list matched."""
+    patterns = embargo_patterns(repo, environ)
+    if patterns is None:
+        print(f"{embargo_guard.W_NO_PATTERNS}: No embargo list was found, so the results were not "
+              "checked against one.", file=sys.stderr)
+        return
+    held = sorted({cid for _, _, report in runs for cid in embargoed(report, patterns)})
+    if held:
+        raise RunnerError(embargo_guard.E_EMBARGO, f"The cases {', '.join(held)} are under "
+                                                   "embargo, so no result is written until the "
+                                                   "embargo gate has cleared them.")
 
 
 def _install(source: Path, target: Path) -> None:

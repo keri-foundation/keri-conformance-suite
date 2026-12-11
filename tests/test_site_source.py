@@ -563,6 +563,16 @@ def test_profile_operations_come_from_the_profiles_cases(tmp_path):
     assert S.profile_operations(tmp_path) == {"keri-x": frozenset({"keri.process", "exn.verify"})}
 
 
+def test_a_case_outside_its_prefix_directory_is_found(tmp_path):
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "cases" / "sedi").mkdir(parents=True)
+    (tmp_path / "profiles" / "sedi-x.json").write_text(json.dumps(
+        {"name": "sedi-x", "cases": ["ACDC-0201"]}))
+    (tmp_path / "cases" / "sedi" / "ACDC-0201.json").write_text(
+        json.dumps({"operation": "acdc.verify"}))
+    assert S.profile_operations(tmp_path) == {"sedi-x": frozenset({"acdc.verify"})}
+
+
 def test_the_real_profiles_have_operations():
     ops = S.profile_operations(ROOT)
     assert ops["cesr-v1.0"] and ops["keri-v1.0.1"] >= {"keri.process"}

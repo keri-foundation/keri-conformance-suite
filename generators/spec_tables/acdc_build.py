@@ -16,10 +16,15 @@ docs/design.md fixes, through ``acdc_saids``:
 - **Registry events** are the blindable registry's ``rip`` ``[v, t, d, u, i, n, dt]`` and ``bup``
   ``[v, t, d, rd, n, p, dt, b]`` (lines 1985 and 1989), ``n`` in hex without leading zeros, and
   ``b`` the BLID of the blinded state block ``[d, u, td, ts]``. Non-blindable ``upd`` events are
-  deferred, as the design says.
+  deferred, as the design says. A registry event may name another message ``type`` (three
+  lowercase letters) for a case about a registry of a kind it does not read; the event keeps its
+  field set and its SAID is computed over the type it names.
 - **Seals** in the issuer's KEL are written into the scenario's key events: ``{"acdc": name}``
   becomes the digest seal ``{d}`` of the ACDC's most compact SAID (line 1663, direct issuance),
-  and ``{"registry": name}`` the transaction event seal ``{s, d}`` (line 1922).
+  with any ``extra`` fields added, and ``{"registry": name}`` the transaction event seal ``{s, d}`` (line 1922). A registry seal
+  may name another ``shape``: ``isd``, the event seal ``{i, s, d}`` whose ``i`` is the registry's
+  SAID unless the seal names another, or ``d``, the bare digest; and ``extra`` fields to add.
+  sedi-1 accepts ``isd`` (this.i 2082s6k4), and its cases use the others as defects.
 - **Attachments** follow the body in a CESR attachments group ``-C``: a seal source couple
   ``-S`` (sequence number and SAID) of the key event a ``source_seal`` names (line 1671's
   reference), then, for a ``bup`` whose blinded block is disclosed, the block as a ``-a`` blinded
@@ -29,10 +34,15 @@ docs/design.md fixes, through ``acdc_saids``:
   nodes of the presented ACDC's provenance DAG, leaves first, each once, and nothing else: a
   fragment naming an ACDC that no edge path from the presented one reaches is refused. An edge is
   a map with an ``n`` field in an ACDC's ``e`` section, and ``n`` names its far node by reference
-  or by literal SAID; an ``{"acdc": N}`` anywhere else is a SAID, not an edge. The DAG
-  is bounded at 16 ACDCs and a longest path of 8 edges. An omitted ACDC leaves ``acdcs``, and
+  or by literal SAID; an ``{"acdc": N}`` anywhere else is a SAID, not an edge. An edge whose ``n``
+  names a registry event instead, a far node that is not a credential, puts that event's stream
+  in ``acdcs`` where the far node would stand. The DAG is bounded at 16 ACDCs and a longest path of 8 edges. An omitted ACDC leaves ``acdcs``, and
   so does every ACDC that only it reaches, because a validator cannot see the omitted node's
   edges; the ``dag`` lists only the edges of nodes the bundle carries.
+- **The presentation context**, when the fragment has a ``presentation``, is the request's
+  optional ``presentation``: exchange messages built by exn_build over the fragment's key events
+  (its ``exchanges`` and ``messages``, in exn_build's scenario form) and the ``verifier``'s
+  prefix. A case's grant names the presented ACDC in ``a.o`` (this.i 7krs5hfz).
 
 Inside an ACDC's sections, a map with one key names another thing in the fragment: ``{"aid": X}``
 is the prefix of X's inception, ``{"acdc": N}`` N's most compact SAID, ``{"schema": S}`` S's
@@ -47,9 +57,10 @@ import re
 from dataclasses import dataclass, field
 
 from . import acdc_saids as sa
-from . import encoding
+from . import b64, encoding
 from . import json_schema_subset as js
 from .errors import GeneratorError, ScenarioError
+from .exn_build import ExchangeBuilder
 from .keri_events import GENUS_CODE, EventBuilder, label_digest
 from .tables import Tables
 
@@ -59,6 +70,7 @@ ACDC_FIELDS = ("v", "t", "d", "u", "i", "rd", "s", "a", "A", "e", "r")
 SECTIONS = ("a", "A", "e", "r")
 REFS = ("aid", "acdc", "schema", "registry", "nonce", "nothing")
 PROTOCOL = re.compile(r"[A-Z]{4}")
+ILK = re.compile(r"[a-z]{3}")
 DEFAULT_DT = "2025-07-04T17:50:00.000000+00:00"
 MAX_ACDCS = 16
 MAX_DEPTH = 8
@@ -87,14 +99,14 @@ def blind(t: Tables, label: str) -> str:
 
 
 def rip(t: Tables, issuer: str, u: str, dt: str = DEFAULT_DT,
-        readings: sa.Readings = sa.DEFAULT) -> dict:
-    fields = {"v": "", "t": "rip", "d": "", "u": u, "i": issuer, "n": "0", "dt": dt}
+        readings: sa.Readings = sa.DEFAULT, ilk: str = "rip") -> dict:
+    fields = {"v": "", "t": ilk, "d": "", "u": u, "i": issuer, "n": "0", "dt": dt}
     return sa.saidify(t, fields, readings=readings)
 
 
 def bup(t: Tables, rd: str, n: int, prior: str, b: str, dt: str = DEFAULT_DT,
-        readings: sa.Readings = sa.DEFAULT) -> dict:
-    fields = {"v": "", "t": "bup", "d": "", "rd": rd, "n": f"{n:x}", "p": prior, "dt": dt, "b": b}
+        readings: sa.Readings = sa.DEFAULT, ilk: str = "bup") -> dict:
+    fields = {"v": "", "t": ilk, "d": "", "rd": rd, "n": f"{n:x}", "p": prior, "dt": dt, "b": b}
     return sa.saidify(t, fields, readings=readings)
 
 
@@ -161,15 +173,30 @@ class _Builder:
         self.schema_bodies: dict[str, dict] = {}
         self._building: set[str] = set()
         self._building_events: set[str] = set()
+        # (near ACDC, registry event) for each edge whose far node is a registry event
+        self.foreign: list[tuple[str, str]] = []
 
     # -- references ----------------------------------------------------------------------------
 
     def _seal(self, seal: dict) -> dict:
-        if set(seal) == {"acdc"}:
-            return {"d": self.acdc_said(seal["acdc"])}
-        if set(seal) == {"registry"}:
+        if "acdc" in seal and set(seal) <= {"acdc", "extra"}:
+            return {**seal.get("extra", {}), "d": self.acdc_said(seal["acdc"])}
+        if "registry" in seal and set(seal) <= {"registry", "shape", "i", "extra"}:
             body = self.registry_event(seal["registry"])
-            return {"s": body["n"], "d": body["d"]}
+            shape = seal.get("shape", "sd")
+            if shape == "d":
+                out = {"d": body["d"]}
+            elif shape == "sd":
+                out = {"s": body["n"], "d": body["d"]}
+            elif shape == "isd":
+                spec = self._registry_spec(seal["registry"])
+                rd = body["d"] if spec["t"] == "rip" else self.registry_inception(spec["registry"])
+                out = {"i": self._resolve(seal["i"]) if "i" in seal else rd, "s": body["n"],
+                       "d": body["d"]}
+            else:
+                raise ScenarioError(f"The seal {seal!r} has shape {shape!r}; a registry seal is "
+                                    f"d, sd or isd.")
+            return {**out, **seal.get("extra", {})}
         raise ScenarioError(f"The seal {seal!r} names neither a key event, an ACDC nor a "
                             f"registry event.")
 
@@ -245,23 +272,37 @@ class _Builder:
             raise ScenarioError(f"Registry event {name!r} depends on itself through its prior "
                                 f"events or its state, which no SAID can satisfy.")
         self._building_events.add(name)
+        if spec.get("t") not in ("rip", "bup"):
+            raise ScenarioError(f"Registry event {name!r} has t {spec.get('t')!r}; only rip and "
+                                f"bup are built (upd is deferred), and type names another "
+                                f"message type for either.")
         dt = spec.get("dt", DEFAULT_DT)
+        ilk = spec.get("type", spec["t"])
+        if not isinstance(ilk, str) or not ILK.fullmatch(ilk):
+            raise ScenarioError(f"Registry event {name!r} names the type {ilk!r}; a message type "
+                                f"is three lowercase letters.")
         block = ""
         if spec["t"] == "rip":
-            body = rip(self.t, self.eb.prefix(spec["issuer"]), nonce(self.t, spec.get("u", name)),
-                       dt, self.readings)
-        elif spec["t"] == "bup":
+            salt = spec.get("u", name)
+            # A literal salt, for a case that bounds its size; otherwise one derived from a label.
+            if isinstance(salt, dict):
+                if set(salt) != {"literal"} or not isinstance(salt["literal"], str):
+                    raise ScenarioError(f"Registry {name!r} has the salt {salt!r}; a literal salt "
+                                        f"is {{'literal': <string>}}.")
+                salt = salt["literal"]
+            else:
+                salt = nonce(self.t, salt)
+            body = rip(self.t, self.eb.prefix(spec["issuer"]), salt,
+                       dt, self.readings, ilk)
+        else:
             rd = self.registry_inception(spec["registry"])
             prior = self.registry_event(self._prior(name, spec))
             n = spec.get("n", int(prior["n"], 16) + 1)
             state = spec["state"]
             u, td, ts = blind(self.t, state["u"]), self._resolve(state["td"]), state["ts"]
             b = sa.blid(self.t, u, td, ts, self.readings)
-            body = bup(self.t, rd, n, prior["d"], b, dt, self.readings)
+            body = bup(self.t, rd, n, prior["d"], b, dt, self.readings, ilk)
             block = self._disclosed(name, spec.get("disclose"), u, td, ts, b)
-        else:
-            raise ScenarioError(f"Registry event {name!r} has type {spec['t']!r}; only rip and "
-                                f"bup are built (upd is deferred).")
         body = self._alter(body, spec.get("alter", []), f"registry event {name!r}")
         self.events[name] = (body, block)
         self.saids[name] = body["d"]
@@ -286,7 +327,7 @@ class _Builder:
 
     def registry_inception(self, name: str) -> str:
         spec = self._registry_spec(name)
-        if spec["t"] != "rip":
+        if spec.get("t") != "rip":
             raise ScenarioError(f"{name!r} is not a registry inception (rip) event.")
         return self.registry_event(name)["d"]
 
@@ -316,6 +357,10 @@ class _Builder:
         if "A" in values:
             values["A"] = sa.aggregate(self.t, values["A"], self.readings)[:1] + values["A"]
         acdc = {k: values[k] for k in ACDC_FIELDS if k in values and values[k] is not None}
+        if spec.get("fields") == "1.x":
+            # keripy 1.x's field set, before the SAID is computed, so that everything naming
+            # this ACDC (its registry, an edge to it) names the body it is presented with.
+            acdc = {("ri" if k == "rd" else k): v for k, v in acdc.items() if k != "t"}
         acdc = self._ordered(name, acdc)
         acdc["d"] = self._top_said(name, sa.sized({**acdc, "d": sa.DUMMY}, self.readings))
         self.expanded[name] = self._protocol(name, sa.sized(acdc, self.readings))
@@ -403,7 +448,27 @@ class _Builder:
         """The ACDC as it is presented, after any alteration the scenario asks for."""
         out = self._protocol(name, self._form(name))
         out = self._alter(out, self.acdcs[name].get("alter", []), f"ACDC {name!r}")
-        return self._declared(name, out)
+        return self._keripy1x(name, self._declared(name, out))
+
+    def _keripy1x(self, name: str, out: dict) -> dict:
+        """The presented form with a 1.x version string where the scenario names ``version``
+        ``1.x``: ``ACDC10JSON<size in six hex digits>_`` sized to the body, over the 2.00 body's
+        SAID. ``fields`` ``1.x``, keripy 1.x's field set (``ri`` for ``rd``, and no ``t``), is
+        applied before the SAID is computed (``acdc_said``). Neither combines with another
+        version-string tamper, which the 1.x version string would overwrite."""
+        spec = self.acdcs[name]
+        for key in ("fields", "version"):
+            if spec.get(key, "1.x") != "1.x":
+                raise ScenarioError(f"ACDC {name!r} names {key} {spec[key]!r}; the only one is "
+                                    f"1.x.")
+        if ("fields" in spec or "version" in spec) and (
+                "protocol" in spec or "declared_size" in spec):
+            raise ScenarioError(f"ACDC {name!r} combines a 1.x shape with another version-string "
+                                f"tamper, which the 1.x shape would overwrite.")
+        if spec.get("version") == "1.x":
+            out = {**out, "v": "ACDC10JSON000000_"}
+            out["v"] = f"ACDC10JSON{len(sa.serialize(out, self.readings)):06x}_"
+        return out
 
     def _declared(self, name: str, out: dict) -> dict:
         """The presented form with its version string declaring another form's size, if the
@@ -472,11 +537,17 @@ class _Builder:
                                     f"have one SAID; a bundle carries each ACDC once. Make them "
                                     f"differ or define one.")
             by_said[self.saids[name]] = name
+        events = {self.events[name][0]["d"]: name for name in self.registries}
         graph: dict[str, list[str]] = {}
         edges: list[tuple[str, str, str]] = []
         for name in self.acdcs:
             graph[name] = []
             for path, far in edge_paths(self.expanded[name].get("e", {})):
+                if far in events:
+                    # A far node that is not a credential: acdcs carries the event in its place.
+                    edges.append((name, path, far))
+                    self.foreign.append((name, events[far]))
+                    continue
                 if far not in by_said:
                     raise ScenarioError(f"ACDC {name!r} has an edge at {path} to {far!r}, which "
                                         f"is the SAID of no ACDC in the fragment. To leave a far "
@@ -535,25 +606,57 @@ class _Builder:
         text = "".join(parts)
         return encoding.counter(self.t, code, len(text) // 4) + text
 
-    def attachments(self, source_seal: str | None, block: str = "") -> str:
+    def attachments(self, source_seal: str | None, block: str = "",
+                    block_code: str = "-a") -> str:
+        """The attachments group: the source seal couple, at ``-S`` unless the seal names another
+        ``code`` (``-T``, ACDC line 1931's), then the blinded state block at ``block_code``:
+        ``-a``, the big ``--a`` with its five-character count, or ``--a9``, the big code with
+        the six-character count ACDC lines 2062, 2145 and 2367 give, a tamper that breaks
+        quadlet alignment."""
         groups = []
         if source_seal is not None:
-            said = None
+            said, code = None, "-S"
             if isinstance(source_seal, dict):
                 if "event" not in source_seal:
                     raise ScenarioError(f"The source seal {source_seal!r} names no event.")
-                said = label_digest(self.t, source_seal["wrong_said"])
+                if "wrong_said" in source_seal:
+                    said = label_digest(self.t, source_seal["wrong_said"])
+                code = source_seal.get("code", "-S")
+                if code not in ("-S", "-T"):
+                    raise ScenarioError(f"The source seal {source_seal!r} names the code "
+                                        f"{code!r}; a couple's code is -S or -T.")
                 source_seal = source_seal["event"]
             anchor = self.eb.event(source_seal)
             sn = encoding.primitive(self.t, "0A", anchor.sn.to_bytes(16, "big"))
-            groups.append(self._group("-S", [sn + (said or anchor.said)]))
+            groups.append(self._group(code, [sn + (said or anchor.said)]))
         if block:
-            groups.append(self._group("-a", [block]))
+            if block_code == "--a9":
+                groups.append("--a" + b64.int_to_b64(len(block) // 4, 6) + block)
+            elif block_code in ("-a", "--a"):
+                groups.append(self._group(block_code, [block]))
+            else:
+                raise ScenarioError(f"The block code {block_code!r} is not -a, --a or --a9.")
         return self._group("-C", groups) if groups else ""
 
     def stream(self, body: dict, attachments: str) -> str:
         data = GENUS_CODE.encode() + sa.serialize(body, self.readings) + attachments.encode()
         return data.hex()
+
+    def presentation(self, spec: dict) -> dict:
+        """The presentation context: the ``exchanges`` built over the fragment's key events, a
+        reference to a named ACDC, schema or registry event in an exchange's ``q`` or ``a``
+        resolved first, then delivered as ``messages`` names them, to the ``verifier``."""
+        unknown = set(spec) - {"verifier", "exchanges", "messages"}
+        if unknown:
+            raise ScenarioError(f"The presentation has unknown fields {sorted(unknown)!r}.")
+        exchanges = [{**x, **{k: self._resolve(x[k]) for k in ("q", "a") if k in x}}
+                     for x in spec["exchanges"]]
+        xb = ExchangeBuilder(self.t, self.frag.get("events", []), exchanges, event_builder=self.eb)
+        messages = [xb.message(d) for d in spec["messages"]]
+        if not messages:
+            raise ScenarioError("A presentation delivers at least one message.")
+        return {"messages": [{"stream": m.stream.hex(), "source": m.source} for m in messages],
+                "verifier": self.eb.prefix(spec["verifier"])}
 
     def bundle(self) -> Bundle:
         presented = self.frag["presented"]
@@ -580,6 +683,12 @@ class _Builder:
         # leaves the bundle with it: acdcs and the dag hold the same nodes, less the omitted.
         kept = self._reachable(graph, omit)
         far = [n for n in far if n in kept]
+        # A registry event stands in acdcs only while a node the bundle carries names it.
+        foreign = list(dict.fromkeys(e for near, e in self.foreign if near in kept))
+        for name in foreign:
+            if name in omit:
+                raise ScenarioError(f"The registry event {name!r} is an edge's far node, so it "
+                                    f"cannot be omitted; omit the edge's near node instead.")
         forms = {name: self.form(name) for name in self.acdcs}
         kels, as_of = [], {}
         for delivery in self.frag.get("kels", []):
@@ -601,16 +710,21 @@ class _Builder:
             att = self.attachments(self.acdcs[name].get("source_seal"))
             return {"stream": self.stream(forms[name], att)}
 
+        def event_entry(name):
+            return {"stream": self.stream(self.events[name][0], self.attachments(
+                self.registries[name].get("source_seal"), self.events[name][1],
+                self.registries[name].get("block_code", "-a")))}
+
         request = {
             "kels": kels,
-            "registry": [{"stream": self.stream(self.events[n][0], self.attachments(
-                self.registries[n].get("source_seal"), self.events[n][1]))}
-                for n in self.registries if n not in omit],
+            "registry": [event_entry(n) for n in self.registries if n not in omit],
             "schemas": [sa.serialize(self.schema_bodies[n], self.readings).hex()
                         for n in self.schemas if n not in omit],
-            "acdcs": [acdc_entry(n) for n in far],
+            "acdcs": [event_entry(n) for n in foreign] + [acdc_entry(n) for n in far],
             "presented": acdc_entry(presented),
         }
+        if "presentation" in self.frag:
+            request["presentation"] = self.presentation(self.frag["presentation"])
         return Bundle(request=request, saids=dict(self.saids), expanded=dict(self.expanded),
                       forms=forms, graph=graph, dag=dag, as_of=as_of)
 

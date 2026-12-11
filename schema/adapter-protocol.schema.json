@@ -55,6 +55,11 @@
             "stream": {
               "type": "string",
               "pattern": "^([0-9a-f]{2})*$"
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
             }
           }
         },
@@ -88,6 +93,11 @@
                 "text",
                 "binary"
               ]
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
             }
           }
         },
@@ -137,6 +147,11 @@
                   }
                 }
               }
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
             }
           }
         },
@@ -165,6 +180,11 @@
                 "type": "string",
                 "pattern": "^([0-9a-f]{2})*$"
               }
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
             }
           }
         },
@@ -272,6 +292,303 @@
             "expect_schema": {
               "type": "string",
               "minLength": 1
+            },
+            "presentation": {
+              "type": "object",
+              "required": [
+                "messages",
+                "verifier"
+              ],
+              "description": "The context the ACDC was presented in: the exchange messages that delivered it, ending with the one that carries or names it, and the verifier's AID. Sent only to an adapter declaring acdc.presentation.",
+              "properties": {
+                "messages": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "stream",
+                      "source"
+                    ],
+                    "properties": {
+                      "stream": {
+                        "type": "string",
+                        "pattern": "^([0-9a-f]{2})*$"
+                      },
+                      "source": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "verifier": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "roles",
+            "schemas",
+            "credentials"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "op": {
+              "const": "acdc.issue"
+            },
+            "roles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "The identifiers the implementation creates, by role name (this.i 2u2ps8mt)."
+            },
+            "schemas": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})*$"
+              }
+            },
+            "credentials": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "issuer",
+                  "schema",
+                  "attributes",
+                  "registry"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "issuer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The role that issues it."
+                  },
+                  "issuee": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The role it is issued to; absent for an untargeted credential."
+                  },
+                  "schema": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The SAID of one of the request's schemas."
+                  },
+                  "attributes": {
+                    "type": "object",
+                    "description": "The attribute values, by label; the implementation adds d, u and i as its rules say."
+                  },
+                  "edges": {
+                    "type": "object",
+                    "description": "The edge section asked for: each label names another requested credential by name, with its operators, or is a group of such (docs/adapter-protocol.md, acdc.issue)."
+                  },
+                  "registry": {
+                    "enum": [
+                      "bup",
+                      "none",
+                      "ptel-1x"
+                    ],
+                    "description": "bup, a blindable registry of its own; none, a direct issuance with no registry (this.i 92zkyy59); or ptel-1x, a keripy 1.x vcp/iss registry of its own, which makes the whole issuance keripy 1.x's (docs/adapter-protocol.md, acdc.issue)."
+                  }
+                }
+              }
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "perspective",
+            "kels",
+            "registry",
+            "schemas",
+            "acdcs",
+            "held",
+            "disclosure"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "op": {
+              "const": "acdc.present"
+            },
+            "perspective": {
+              "type": "object",
+              "required": [
+                "role"
+              ],
+              "properties": {
+                "role": {
+                  "const": "holder"
+                }
+              }
+            },
+            "kels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "stream",
+                  "source"
+                ],
+                "properties": {
+                  "stream": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "registry": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "stream"
+                ],
+                "properties": {
+                  "stream": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$"
+                  }
+                }
+              }
+            },
+            "schemas": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})*$"
+              }
+            },
+            "acdcs": {
+              "type": "array",
+              "maxItems": 15,
+              "items": {
+                "type": "object",
+                "required": [
+                  "stream"
+                ],
+                "properties": {
+                  "stream": {
+                    "type": "string",
+                    "pattern": "^([0-9a-f]{2})*$"
+                  }
+                }
+              },
+              "description": "The far nodes of the presented ACDC's provenance DAG. The DAG holds at most 16 ACDCs, the presented one included."
+            },
+            "held": {
+              "type": "object",
+              "required": [
+                "stream"
+              ],
+              "properties": {
+                "stream": {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{2})*$"
+                }
+              }
+            },
+            "disclosure": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "form"
+                  ],
+                  "properties": {
+                    "form": {
+                      "enum": [
+                        "compact",
+                        "expanded"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "form",
+                    "expand"
+                  ],
+                  "properties": {
+                    "form": {
+                      "const": "partial"
+                    },
+                    "expand": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Label paths from the top level of the blocks to expand, such as a or e.le."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "form",
+                    "disclose"
+                  ],
+                  "properties": {
+                    "form": {
+                      "const": "selective"
+                    },
+                    "disclose": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "The labels of the aggregate's attribute blocks to disclose."
+                    }
+                  }
+                }
+              ]
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
             }
           }
         },
@@ -341,6 +658,11 @@
                   }
                 }
               }
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile the case this request was sent for belongs to; an adapter may use it only to set its implementation's option for that profile's choices (this.i 9d1qrqge)."
             }
           }
         }
@@ -389,6 +711,15 @@
                 },
                 {
                   "$ref": "#/$defs/result_exchanged"
+                },
+                {
+                  "$ref": "#/$defs/result_issued"
+                },
+                {
+                  "$ref": "#/$defs/result_presented"
+                },
+                {
+                  "$ref": "#/$defs/result_refused"
                 }
               ]
             }
@@ -498,7 +829,9 @@
               "keri.process",
               "keri.emit",
               "acdc.verify",
-              "exn.verify"
+              "exn.verify",
+              "acdc.issue",
+              "acdc.present"
             ]
           }
         },
@@ -1115,6 +1448,89 @@
               "reason": {
                 "type": "string"
               }
+            }
+          }
+        }
+      }
+    },
+    "result_issued": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kels",
+        "credentials"
+      ],
+      "description": "An acdc.issue result: each role's KEL, and each requested credential's ACDC, its registry's events and the disclosure of its head's blinded state; a credential asked for with registry kind none has neither, and one asked for with ptel-1x has no disclosure.",
+      "properties": {
+        "kels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2})*$"
+          }
+        },
+        "credentials": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "acdc"
+            ],
+            "properties": {
+              "acdc": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})*$"
+              },
+              "registry": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{2})*$"
+              },
+              "disclosure": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "result_presented": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presented"
+      ],
+      "description": "An acdc.present result: the presentation, as acdc.verify takes its presented ACDC.",
+      "properties": {
+        "presented": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stream"
+          ],
+          "properties": {
+            "stream": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{2})*$"
+            }
+          }
+        }
+      }
+    },
+    "result_refused": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "refused"
+      ],
+      "description": "An issuer or holder declining to issue or present from these inputs. A result, not an error, so a case can require it.",
+      "properties": {
+        "refused": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string"
             }
           }
         }

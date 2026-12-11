@@ -33,6 +33,11 @@ nav = [
   { "Suite" = [
     { "Design" = "design.md" },
     { "Adapter protocol" = "adapter-protocol.md" },
+    { "SEDI profile" = [
+      { "sedi-1" = "sedi/sedi.md" },
+      { "Mutation acceptance" = "sedi/sedi-mutation.md" },
+      { "Test plan" = "sedi/sedi-test-plan.md" },
+    ] },
     { "Clause coverage" = [
       { "Overview" = "coverage/README.md" },
       { "CESR clauses" = "coverage/cesr.md" },
