@@ -276,13 +276,17 @@ class _Model:
         self.t, self.readings = t, readings
         self.kels = trunks or kels(t, request)
         self.schemas = [bytes.fromhex(s) for s in request["schemas"]]
-        self.registry_streams = [_parse(t, bytes.fromhex(r["stream"]))
+        self.registry_streams = [self._parse_registry(bytes.fromhex(r["stream"]))
                                  for r in request["registry"]]
         self.far = {}
         for entry in request["acdcs"]:
             node, raw = self.node(bytes.fromhex(entry["stream"]))
             if node.body is not None and isinstance(node.said, str):
                 self.far.setdefault(node.said, (node, raw))
+
+    def _parse_registry(self, stream: bytes):
+        """One registry stream of the request, read as this model reads registry events."""
+        return _parse(self.t, stream)
 
     # -- steps 1 to 5 ---------------------------------------------------------------------------
 

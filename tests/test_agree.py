@@ -101,9 +101,10 @@ def test_a_converted_issuance_is_valid_under_the_reference_model():
         if os.environ.get("KCS_REQUIRE_SPEC") == "1":
             raise
         pytest.skip(f"a pinned specification text is unavailable: {e}")
-    bundle = agree.issue_bundles(ISSUANCE["request"], ISSUANCE["result"])["c"]
-    result = sm.evaluate(tables.load(text), bundle)
-    assert result.verdict == sm.VALID and result.head.facts()["ts"] == "issued"
+    else:
+        bundle = agree.issue_bundles(ISSUANCE["request"], ISSUANCE["result"])["c"]
+        result = sm.evaluate(tables.load(text), bundle)
+        assert result.verdict == sm.VALID and result.head.facts()["ts"] == "issued"
 
 
 def test_a_credential_bundle_carries_its_far_credentials_and_their_registries():

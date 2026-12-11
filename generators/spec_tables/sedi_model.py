@@ -330,8 +330,10 @@ class _SediModel(am._Model):
     def __init__(self, t: Tables, request: dict, trunks: am._Kels | None = None):
         self.heads: dict = {}
         super().__init__(t, request, sa.DEFAULT, trunks)
-        self.registry_streams = [_parse(t, bytes.fromhex(r["stream"]))
-                                 for r in request["registry"]]
+
+    def _parse_registry(self, stream: bytes):
+        """A registry stream, read over the body and blocks sedi-1 reads."""
+        return _parse(self.t, stream)
 
     def node(self, stream: bytes) -> tuple[am.Node, bytes]:
         """acdc_model's reading of an ACDC, over the body and blocks sedi-1 reads; an ACDC
