@@ -358,7 +358,10 @@ class _SediModel(am._Model):
         self.heads: dict = {}
         super().__init__(t, request, sa.DEFAULT, trunks)
         self.registry_raw = [bytes.fromhex(r["stream"]) for r in request["registry"]]
-        self.registry_streams = [_parse(t, raw) for raw in self.registry_raw]
+
+    def _parse_registry(self, stream: bytes):
+        """A registry stream, read over the body and blocks sedi-1 reads."""
+        return _parse(self.t, stream)
 
     def node(self, stream: bytes) -> tuple[am.Node, bytes]:
         """acdc_model's reading of an ACDC, over the body and blocks sedi-1 reads; an ACDC
