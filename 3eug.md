@@ -2,3 +2,4 @@
 kind: todo
 created: 2026-12-16T16:37Z
 
+- 2026-12-16T20:15Z Recomputed after 37d513a (active cases only, catches split by level). Gaps no active case catches: d-i, sn, sn-max, trait-inception-only, witness-transferable, backer-threshold, unsigned, nontransferable, supersede-refused, pre-rotation, recovery-delegated, wit-list-order (four of these were caught only by disputed or draft cases). Caught only by SHOULD/INTEROP, no MUST: inception-sn, backer-duplicate, escrow-thresholds, conflict, recovery. conflict is the sharpest: no active MUST assertion fails a validator that lets a later event replace the first-seen one. See docs/coverage/keri-mutation.md.
