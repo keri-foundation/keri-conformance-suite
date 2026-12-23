@@ -2,3 +2,4 @@
 kind: todo
 created: 2026-12-19T03:01Z
 
+- 2026-12-23T17:08Z Fixed on branch shadowed (c9759b7): keri_model guards sn 0 before indexing trunk[p.sn - 1]; the sn mutant on the crashing input now ends in 4/prior-digest.
